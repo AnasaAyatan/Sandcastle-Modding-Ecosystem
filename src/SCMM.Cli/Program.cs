@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Globalization;
 using System.Text.Json;
 using Sandcastle.Mods.Cli;
 using Sandcastle.Mods.Core;
@@ -11,6 +13,14 @@ static ModManifest[] ReadInventory(string directory)
     if (files.Length > 1000) throw new InvalidDataException("Too many manifests.");
     return files.Select(ManifestReader.Read).ToArray();
 }
+
+static ECDsa ReadKey(string path) => SignedCatalog.ReadPublicKey(CatalogCache.ReadBounded(path, 4096));
+
+static void PrintCatalog(CatalogDocument catalog) => Console.WriteLine(JsonSerializer.Serialize(new
+{
+    catalog.Sequence, catalog.IssuedAtUtc, catalog.ExpiresAtUtc, catalog.PayloadSha256,
+    catalog.BuildCount, catalog.RuntimeStatus, runtimeEnabled = false
+}, new JsonSerializerOptions { WriteIndented = true }));
 
 static int PrintPlan(LoadPlan plan)
 {
@@ -96,6 +106,64 @@ try
         {
             return PrintPlan(PackageVault.Open(root).Rollback(build));
         }
+        case ["catalog-init", var root, var keyPath]:
+        {
+            using var key = ReadKey(keyPath);
+            CatalogCache.Initialize(root, key);
+            Console.WriteLine("Dedicated catalog cache initialized with explicitly supplied public key.");
+            return 0;
+        }
+        case ["catalog-import", var root, var keyPath, var envelopePath]:
+        {
+            using var key = ReadKey(keyPath);
+            PrintCatalog(CatalogCache.Open(root).Import(CatalogCache.ReadBounded(envelopePath, SignedCatalog.MaxEnvelopeBytes), key, DateTimeOffset.UtcNow));
+            return 0;
+        }
+        case ["catalog-fetch", var root, var keyPath, var url]:
+        {
+            using var key = ReadKey(keyPath);
+            var envelope = await CatalogDownloader.DownloadAsync(url);
+            PrintCatalog(CatalogCache.Open(root).Import(envelope, key, DateTimeOffset.UtcNow));
+            return 0;
+        }
+        case ["catalog-status", var root, var keyPath]:
+        {
+            using var key = ReadKey(keyPath);
+            PrintCatalog(CatalogCache.Open(root).Read(key, DateTimeOffset.UtcNow));
+            return 0;
+        }
+        case ["catalog-check-audit", var root, var keyPath, var auditPath]:
+        {
+            using var key = ReadKey(keyPath);
+            var result = AuditVerifier.VerifySigned(auditPath, CatalogCache.Open(root), key, DateTimeOffset.UtcNow);
+            Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
+            return result.BaselineMatches ? 0 : 2;
+        }
+        case ["catalog-demo", var root, var baselinePath]:
+        {
+            // Demo key exists only in memory and cannot establish production trust.
+            using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var key = SignedCatalog.ReadPublicKey(signer.ExportSubjectPublicKeyInfoPem());
+            using var baseline = JsonDocument.Parse(CatalogCache.ReadBounded(baselinePath, SignedCatalog.MaxPayloadBytes));
+            var now = DateTimeOffset.UtcNow;
+            string Timestamp(DateTimeOffset value) => value.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+            string Payload(long sequence) => JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, feedId = "sandcastle.compatibility", steamAppId = "3216520",
+                sequence, issuedAtUtc = Timestamp(now), expiresAtUtc = Timestamp(now.AddDays(1)),
+                builds = baseline.RootElement.GetProperty("builds")
+            });
+            var cache = CatalogCache.Initialize(root, key);
+            cache.Import(SignedCatalog.Seal(Payload(1), signer, now), key, now);
+            cache.Import(SignedCatalog.Seal(Payload(2), signer, now), key, now);
+            bool rejected = false;
+            try { cache.Import(SignedCatalog.Seal(Payload(1), signer, now), key, now); }
+            catch (InvalidDataException) { rejected = true; }
+            if (!rejected) throw new InvalidDataException("Demo rollback unexpectedly accepted.");
+            Console.WriteLine("DEMO: ephemeral key; signed sequence 1 and 2 accepted; rollback rejected. No live feed or game access.");
+            PrintCatalog(cache.Read(key, now));
+            return 0;
+        }
         case ["verify-audit", var audit, var catalog]:
         {
             var result = AuditVerifier.Verify(audit, catalog);
@@ -116,12 +184,18 @@ try
             Console.WriteLine("vault-disable-all <vault-directory>");
             Console.WriteLine("vault-uninstall <vault-directory> <sha256>");
             Console.WriteLine("vault-plan|vault-rollback <vault-directory> <steam-build-id>");
+            Console.WriteLine("catalog-init|catalog-status <cache-directory> <trusted-public-key.pem>");
+            Console.WriteLine("catalog-import <cache-directory> <trusted-public-key.pem> <signed-envelope.json>");
+            Console.WriteLine("catalog-fetch <cache-directory> <trusted-public-key.pem> <https-url>");
+            Console.WriteLine("catalog-check-audit <cache-directory> <trusted-public-key.pem> <audit-json>");
+            Console.WriteLine("catalog-demo <new-cache-directory> <baseline-json>");
             return args.Length == 0 ? 0 : 1;
     }
 }
 catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
     ex is JsonException || ex is InvalidOperationException || ex is KeyNotFoundException ||
-    ex is FormatException || ex is ArgumentException)
+    ex is FormatException || ex is ArgumentException || ex is CryptographicException ||
+    ex is HttpRequestException || ex is OperationCanceledException)
 {
     Console.Error.WriteLine($"ERROR: {ex.Message}");
     return 2;

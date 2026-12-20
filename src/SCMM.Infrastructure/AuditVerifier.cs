@@ -22,8 +22,23 @@ public static class AuditVerifier
         if (new FileInfo(auditPath).Length > 8 * 1024 * 1024 ||
             new FileInfo(catalogPath).Length > 1024 * 1024)
             throw new InvalidDataException("Audit or compatibility catalog too large.");
-        using var auditDoc = JsonDocument.Parse(File.ReadAllText(auditPath));
-        using var catalogDoc = JsonDocument.Parse(File.ReadAllText(catalogPath));
+        return VerifyJson(File.ReadAllText(auditPath), File.ReadAllText(catalogPath));
+    }
+
+    public static AuditResult VerifySigned(string auditPath, CatalogCache cache, System.Security.Cryptography.ECDsa key, DateTimeOffset now)
+    {
+        var catalog = cache.Read(key, now);
+        if (new FileInfo(auditPath).Length > 8 * 1024 * 1024)
+            throw new InvalidDataException("Audit too large.");
+        return VerifyJson(File.ReadAllText(auditPath), catalog.PayloadJson);
+    }
+
+    private static AuditResult VerifyJson(string auditJson, string catalogJson)
+    {
+        using var auditDoc = JsonDocument.Parse(auditJson);
+        using var catalogDoc = JsonDocument.Parse(catalogJson);
+        ManifestReader.RejectDuplicateProperties(auditDoc.RootElement);
+        ManifestReader.RejectDuplicateProperties(catalogDoc.RootElement);
         var a = auditDoc.RootElement;
         var catalog = catalogDoc.RootElement;
         if (catalog.GetProperty("schemaVersion").GetInt32() != 1 ||
