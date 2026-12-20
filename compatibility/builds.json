@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "steamAppId": "3216520",
+  "builds": [
+    {
+      "buildId": "27471280",
+      "platform": "win-x64",
+      "unityVersion": "6000.4.10f1",
+      "status": "observed-unverified",
+      "fingerprints": {
+        "Sandcastle.exe": "77DD4837EDC439496348AE4A210F561999093E0F7A34C1482ED5AF43A958AD3F",
+        "UnityPlayer.dll": "E4C4E8A38142645F6D83276BC7D7EB5FABF42FCDBC4928A0C65EB174F1DF61FF",
+        "GameAssembly.dll": "4749728217B83AE1DB9019F3FD178B3BC608F55B9C4477977EFD3285A26C1D3C",
+        "Sandcastle_Data\\il2cpp_data\\Metadata\\global-metadata.dat": "83B29AF2D356F89D43BCB8A31CF98874677D09D35AA1E3CE8E9BFBE520F71438",
+        "Sandcastle_Data\\globalgamemanagers": "854A7F007BE55B0EFFB4A3ADA4A4261BA6A23F9D7FA5AC15CD2733D5CD497CBE"
+      }
+    }
+  ]
+}

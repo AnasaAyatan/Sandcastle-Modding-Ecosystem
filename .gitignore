@@ -1,0 +1,31 @@
+# .NET / editor output
+**/bin/
+**/obj/
+.vs/
+.vscode/
+*.user
+*.suo
+TestResults/
+artifacts/
+# Local game/API data and proprietary binaries
+/game/
+/game-files/
+/interop/
+/BepInEx/
+/MelonLoader/
+/Sandcastle_Data/
+*.exe
+*.dll
+*.dat
+*.save
+*.profile
+*.assets
+*.bundle
+*.log
+Sandcastle-Audit-*.json
+/local/
+/backups/
+*.zip
+*.pfx
+*.pem
+.env
