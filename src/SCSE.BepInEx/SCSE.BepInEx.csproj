@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>SCSE.BepInEx</AssemblyName>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SCSE.Runtime/SCSE.Runtime.csproj" />
+    <Compile Include="../SCMM.Infrastructure/RuntimeCatalogReader.cs" Link="RuntimeCatalogReader.cs" />
+    <EmbeddedResource Include="../../compatibility/builds.json" LogicalName="SCSE.ObservedBuilds.json" />
+    <Reference Include="BepInEx.Core" HintPath="$(BepInExRoot)/BepInEx/core/BepInEx.Core.dll" Private="false" />
+    <Reference Include="BepInEx.Unity.IL2CPP" HintPath="$(BepInExRoot)/BepInEx/core/BepInEx.Unity.IL2CPP.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="RequireExplicitLoader" BeforeTargets="ResolveReferences">
+    <Error Condition="'$(BepInExRoot)' == ''" Text="Set BepInExRoot to the separately extracted official win-x64 IL2CPP loader directory, not the Steam installation." />
+    <Error Condition="Exists('$(BepInExRoot)/Sandcastle.exe')" Text="Do not use the game directory as a dependency source." />
+    <Error Condition="!Exists('$(BepInExRoot)/BepInEx/core/BepInEx.Core.dll') Or !Exists('$(BepInExRoot)/BepInEx/core/BepInEx.Unity.IL2CPP.dll')" Text="BepInEx 6 IL2CPP reference files missing." />
+  </Target>
+</Project>

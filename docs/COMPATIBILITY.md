@@ -97,3 +97,7 @@ public releases.
 Automatic detection and safe disabling are design goals. Automatic repair of
 arbitrary game changes, guaranteed zero downtime, and perfect save compatibility
 are not realistic guarantees. Runtime adapter and save testing remain pending.
+
+Phase 5 adds a current-installation read-only observation probe and a
+compile-only BepInEx diagnostic entrypoint candidate. See [runtime notes](RUNTIME.md).
+No live hook activation or production signed feed is supplied.
