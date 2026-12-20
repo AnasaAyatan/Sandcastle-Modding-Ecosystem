@@ -47,6 +47,55 @@ try
             Console.WriteLine(JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
             return report.Succeeded ? 0 : 2;
         }
+        case ["inspect-package", var zip, var hash]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(PackageInspector.Inspect(zip, hash), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["vault-init", var root]:
+        {
+            PackageVault.Initialize(root);
+            Console.WriteLine("Offline vault initialized; no game files touched.");
+            return 0;
+        }
+        case ["vault-install", var root, var zip, var hash]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(PackageVault.Open(root).Install(zip, hash), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["vault-list", var root]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(PackageVault.Open(root).Inventory(), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["vault-enable", var root, var hash, var build]:
+        {
+            return PrintPlan(PackageVault.Open(root).SetEnabled(hash, true, build));
+        }
+        case ["vault-disable", var root, var hash, var build]:
+        {
+            return PrintPlan(PackageVault.Open(root).SetEnabled(hash, false, build));
+        }
+        case ["vault-disable-all", var root]:
+        {
+            PackageVault.Open(root).DisableAll();
+            Console.WriteLine("All packages disabled in offline vault.");
+            return 0;
+        }
+        case ["vault-uninstall", var root, var hash]:
+        {
+            PackageVault.Open(root).Uninstall(hash);
+            Console.WriteLine("Package removed from inventory; archive retained for rollback.");
+            return 0;
+        }
+        case ["vault-plan", var root, var build]:
+        {
+            return PrintPlan(PackageVault.Open(root).Plan(build));
+        }
+        case ["vault-rollback", var root, var build]:
+        {
+            return PrintPlan(PackageVault.Open(root).Rollback(build));
+        }
         case ["verify-audit", var audit, var catalog]:
         {
             var result = AuditVerifier.Verify(audit, catalog);
@@ -59,6 +108,14 @@ try
             Console.WriteLine("plan-profile <steam-build-id> <manifest-directory> <profile-json>");
             Console.WriteLine("simulate-example <steam-build-id> <manifest-directory>");
             Console.WriteLine("verify-audit <audit-json> <compatibility-catalog-json>");
+            Console.WriteLine("inspect-package <zip> <sha256>");
+            Console.WriteLine("vault-init <vault-directory>");
+            Console.WriteLine("vault-install <vault-directory> <zip> <sha256>");
+            Console.WriteLine("vault-list <vault-directory>");
+            Console.WriteLine("vault-enable|vault-disable <vault-directory> <sha256> <steam-build-id>");
+            Console.WriteLine("vault-disable-all <vault-directory>");
+            Console.WriteLine("vault-uninstall <vault-directory> <sha256>");
+            Console.WriteLine("vault-plan|vault-rollback <vault-directory> <steam-build-id>");
             return args.Length == 0 ? 0 : 1;
     }
 }

@@ -19,7 +19,7 @@ owner-approved action, not an automatic side effect of every commit. SDK generat
 must reference a user's lawfully installed copy; no game files, extracted assets or
 game interop assemblies are redistributable project outputs.
 
-Phase 2 remains a source-only offline prototype. It must not be uploaded as a playable
+Phase 3 remains a source-only offline prototype. It must not be uploaded as a playable
 Nexus mod. Public source release and licensing are pending owner choice and
 appropriate permission review. No credentials, raw installation audits or
 personal save data belong in source control.
