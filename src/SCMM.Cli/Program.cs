@@ -1,6 +1,26 @@
 using System.Text.Json;
+using Sandcastle.Mods.Cli;
 using Sandcastle.Mods.Core;
 using Sandcastle.Mods.Infrastructure;
+using Sandcastle.Mods.Sdk;
+
+static ModManifest[] ReadInventory(string directory)
+{
+    var files = Directory.GetFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
+        .OrderBy(x => x, StringComparer.Ordinal).ToArray();
+    if (files.Length > 1000) throw new InvalidDataException("Too many manifests.");
+    return files.Select(ManifestReader.Read).ToArray();
+}
+
+static int PrintPlan(LoadPlan plan)
+{
+    Console.WriteLine(JsonSerializer.Serialize(new
+    {
+        valid = plan.IsValid, mode = "offline-planning-only", runtimeEnabled = false,
+        loadOrder = plan.Order, errors = plan.Errors
+    }, new JsonSerializerOptions { WriteIndented = true }));
+    return plan.IsValid ? 0 : 2;
+}
 
 try
 {
@@ -8,20 +28,24 @@ try
     {
         case ["plan", var build, var directory]:
         {
-            var files = Directory.GetFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
-                .OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            if (files.Length == 0) throw new InvalidDataException("No manifests found.");
-            if (files.Length > 1000) throw new InvalidDataException("Too many manifests.");
-            var plan = DependencyPlanner.Plan(files.Select(ManifestReader.Read), build, "0.1.0");
-            Console.WriteLine(JsonSerializer.Serialize(new
+            var inventory = ReadInventory(directory);
+            if (inventory.Length == 0) throw new InvalidDataException("No manifests found.");
+            return PrintPlan(DependencyPlanner.Plan(inventory, build, SdkInfo.ApiVersion));
+        }
+        case ["plan-profile", var build, var directory, var profile]:
+            return PrintPlan(ProfilePlanner.Plan(ProfileReader.Read(profile), ReadInventory(directory),
+                build, SdkInfo.ApiVersion));
+        case ["simulate-example", var build, var directory]:
+        {
+            var plan = DependencyPlanner.Plan(ReadInventory(directory), build, SdkInfo.ApiVersion);
+            var demonstration = new Dictionary<string, IModPlugin>(StringComparer.Ordinal)
             {
-                valid = plan.IsValid,
-                mode = "offline-planning-only",
-                runtimeEnabled = false,
-                loadOrder = plan.Order,
-                errors = plan.Errors
-            }, new JsonSerializerOptions { WriteIndented = true }));
-            return plan.IsValid ? 0 : 2;
+                ["example.core"] = new ExamplePlugin(),
+                ["example.decorations"] = new ExamplePlugin()
+            };
+            var report = LifecycleSimulator.Run(plan, demonstration);
+            Console.WriteLine(JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            return report.Succeeded ? 0 : 2;
         }
         case ["verify-audit", var audit, var catalog]:
         {
@@ -30,8 +54,10 @@ try
             return result.BaselineMatches ? 0 : 2;
         }
         default:
-            Console.WriteLine("SCSE/SCMM 0.1.0 - offline prototype");
+            Console.WriteLine($"SCSE/SCMM {SdkInfo.ProductVersion} - offline prototype; API {SdkInfo.ApiVersion}");
             Console.WriteLine("plan <steam-build-id> <manifest-directory>");
+            Console.WriteLine("plan-profile <steam-build-id> <manifest-directory> <profile-json>");
+            Console.WriteLine("simulate-example <steam-build-id> <manifest-directory>");
             Console.WriteLine("verify-audit <audit-json> <compatibility-catalog-json>");
             return args.Length == 0 ? 0 : 1;
     }
