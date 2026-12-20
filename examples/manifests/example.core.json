@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "example.core",
+  "name": "Example Core (metadata only)",
+  "version": "1.0.0",
+  "apiVersion": ">=0.1.0 <0.2.0",
+  "gameBuilds": [
+    "27471280"
+  ],
+  "dependencies": [],
+  "conflicts": []
+}

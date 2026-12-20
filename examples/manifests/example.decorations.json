@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "example.decorations",
+  "name": "Example Decorations (metadata only)",
+  "version": "1.0.0",
+  "apiVersion": ">=0.1.0 <0.2.0",
+  "gameBuilds": [
+    "27471280"
+  ],
+  "dependencies": [
+    {
+      "id": "example.core",
+      "version": ">=1.0.0 <2.0.0"
+    }
+  ],
+  "conflicts": []
+}
