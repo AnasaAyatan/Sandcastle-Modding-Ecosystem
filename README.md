@@ -1,13 +1,13 @@
 # Sandcastle Modding Ecosystem (SCSE + SCMM)
 
-**Version 0.2.0 — Phase 2 offline development prototype. Not an installable game mod.**
+**Version 0.3.0 — Phase 3 offline development prototype. Not an installable game mod.**
 
 One independent project and one future mod distribution containing two coordinated components:
 
 * **SCSE** — Sandcastle-specific plugin/API and compatibility layer, intended to sit on an established Unity IL2CPP loader.
 * **SCMM** — integrated mod management, intended to share SCSE's compatibility policy, profile data and version.
 
-This source milestone implements a strict mod manifest reader, deterministic dependency and conflict planner, offline compatibility catalog/audit comparison, CLI, draft SDK contracts, trusted-instance lifecycle simulation, explicit mod profiles and executable regression tests. It neither loads nor changes the game. The actual BepInEx runtime adapter, game events, UI, asset installation, save backup, recovery and signed update service are future work. No proprietary game files are included.
+This source milestone implements a strict mod manifest reader, deterministic dependency and conflict planner, offline compatibility catalog/audit comparison, CLI, draft SDK contracts, trusted-instance lifecycle simulation, explicit mod profiles, a content-addressed offline ZIP package vault and executable regression tests. It neither loads nor changes the game. The actual BepInEx runtime adapter, game events, UI, installation into the game, save backup, recovery and signed update service are future work. No proprietary game files are included.
 
 ## Target installation observed
 
@@ -34,7 +34,13 @@ dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- verif
 
 A valid plan only means the manifest set is coherent. Runtime is always disabled in this prototype. The example manifests and built-in lifecycle simulation are development fixtures, not playable mods.
 
-See [compatibility and update policy](docs/COMPATIBILITY.md), [release policy](docs/RELEASE.md), [manifest format](docs/MANIFEST.md), and [draft SDK and profiles](docs/SDK.md).
+Try the local, non-game package workflow after building the CLI:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Exercise-OfflineVault.ps1
+```
+
+See [offline package vault](docs/PACKAGES.md), [compatibility and update policy](docs/COMPATIBILITY.md), [release policy](docs/RELEASE.md), [manifest format](docs/MANIFEST.md), and [draft SDK and profiles](docs/SDK.md).
 
 ## Project status
 

@@ -18,7 +18,13 @@ public static class ManifestReader
     {
         if (new FileInfo(path).Length > 64 * 1024)
             throw new InvalidDataException("Manifest exceeds 64 KiB.");
-        var json = File.ReadAllText(path);
+        return ReadJson(File.ReadAllText(path));
+    }
+
+    internal static ModManifest ReadJson(string json)
+    {
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > 64 * 1024)
+            throw new InvalidDataException("Manifest exceeds 64 KiB.");
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
         RejectDuplicateProperties(document.RootElement);
         if (document.RootElement.ValueKind != JsonValueKind.Object)
@@ -30,7 +36,7 @@ public static class ManifestReader
             ?? throw new InvalidDataException("Manifest must be an object.");
     }
 
-    private static void RejectDuplicateProperties(JsonElement value)
+    internal static void RejectDuplicateProperties(JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.Object)
         {

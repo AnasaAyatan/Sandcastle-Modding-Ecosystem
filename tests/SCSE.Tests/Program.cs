@@ -152,5 +152,6 @@ finally
     Directory.Delete(fixture, recursive: true);
 }
 Phase2Tests.Run(Test);
+Phase3Tests.Run(Test);
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

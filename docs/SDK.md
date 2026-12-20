@@ -1,6 +1,6 @@
 # Draft SDK and mod profiles
 
-The unified product is 0.2.0; the provisional API remains 0.1.0. Both SCSE and SCMM
+The unified product is 0.3.0; the provisional API remains 0.1.0. Both SCSE and SCMM
 share the product version. API versions describe the contract independently.
 
 ## Lifecycle contract
@@ -29,8 +29,9 @@ A profile is a local JSON object containing schemaVersion (1), id, and enabled
 vanilla. The planner selects only explicit IDs; it does not silently enable
 dependencies or select among ambiguous installed versions. A missing dependency,
 conflict, incompatible build/API or ambiguous selected version blocks the plan.
-Profiles do not yet persist or apply changes to a live game. A later SCMM UI and
-transactional installer will share this model.
+Profiles do not yet apply changes to a live game. The phase 3 vault persists an
+explicit digest-based enabled selection, using the same dependency planner.
+A later SCMM UI and game installer will share these models.
 
 ## Next boundaries
 
