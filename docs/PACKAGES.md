@@ -21,6 +21,9 @@ bytes, not authorship, safety or authorization. A hash computed from an untruste
 download alone does not establish trust. Signed releases and trust policy are
 future work. Untrusted native/managed payloads remain unexecuted.
 
+An optional data-only settings declaration is supported at the canonical path
+`payload/scmm.settings.json`. See [mod settings](MOD-SETTINGS.md).
+
 ## CLI (after building)
 
 Replace the paths and digest with your own archive and independently obtained hash.
@@ -58,5 +61,5 @@ The lock serializes cooperative SCMM processes. Use a dedicated, trusted, local
 filesystem directory; this is not a defense against a malicious concurrent writer
 with filesystem access, storage failure or power loss. No guarantee is made about
 full crash durability or rollback of arbitrary game effects. Future work includes
-signatures, multi-profile persistence, transactional deployment into the game,
+signatures, transactional deployment into the game,
 game-save backup and recovery, and retained archive cleanup with explicit consent.

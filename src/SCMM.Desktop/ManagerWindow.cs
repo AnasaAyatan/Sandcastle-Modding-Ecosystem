@@ -30,6 +30,14 @@ internal sealed partial class ManagerWindow : Form
     private readonly ComboBox profilePicker = Choices();
     private readonly ComboBox versionFrom = Choices();
     private readonly ComboBox versionTo = Choices();
+    private readonly ComboBox settingsPackage = Choices();
+    private readonly ComboBox settingPicker = Choices();
+    private readonly TextBox settingText = Field();
+    private readonly ComboBox settingChoice = Choices();
+    private readonly NumericUpDown settingNumber = new() { Dock = DockStyle.Fill, DecimalPlaces = 0 };
+    private readonly Label settingsStatus = Caption("Open a vault and choose a package.");
+    private readonly Label settingInfo = Caption("");
+    private ModSettingsView? loadedSettings;
     private long? displayedRevision;
     private string? openedVault;
     private bool busy;
@@ -64,6 +72,7 @@ internal sealed partial class ManagerWindow : Form
         BuildPackagesPage();
         BuildRecoveryPage();
         BuildProfilesPage();
+        BuildSettingsPage();
         build.TextChanged += (_, _) => planResult.Text = "Target build changed. Check the load plan again.";
         gamePath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
         catalogPath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
@@ -72,7 +81,7 @@ internal sealed partial class ManagerWindow : Form
     }
 
     internal bool VerifyInitialState() =>
-        tabs.TabPages.Count == 4 && openedVault is null && grid.Rows.Count == 0 &&
+        tabs.TabPages.Count == 5 && openedVault is null && grid.Rows.Count == 0 &&
         build.Text.Length == 0 && labPath.Text.Length == 0 && File.Exists(catalogPath.Text);
 
     private static TextBox Field(bool readOnly = false) =>
@@ -235,6 +244,116 @@ internal sealed partial class ManagerWindow : Form
             UpdateVault((v, r) => v.ReplaceVersion(from.Package.Hash, to.Package.Hash, target, r));
     }
 
+    private sealed record SettingChoice(EffectiveSetting Setting)
+    {
+        public override string ToString() => $"{Setting.Definition.Label} ({Setting.Definition.Key})";
+    }
+
+    private void BuildSettingsPage()
+    {
+        var t = Page("Mod settings");
+        AddRow(t, settingsStatus);
+        AddRow(t, Caption("Settings are stored by exact package version in the active offline profile. Only declared, validated fields are shown."));
+        AddRow(t, Caption("Installed package"));
+        AddRow(t, settingsPackage);
+        AddRow(t, Actions(ButtonFor("Inspect settings", InspectSettings), ButtonFor("Reset package settings…", ResetPackageSettings)));
+        AddRow(t, Caption("Declared setting"));
+        AddRow(t, settingPicker);
+        AddRow(t, settingInfo);
+        AddRow(t, settingText);
+        AddRow(t, settingChoice);
+        AddRow(t, settingNumber);
+        AddRow(t, Actions(ButtonFor("Save override", SaveSetting)));
+        settingsPackage.SelectedIndexChanged += (_, _) => ClearLoadedSettings();
+        settingPicker.SelectedIndexChanged += (_, _) => ShowSettingEditor();
+        ShowSettingEditor();
+    }
+
+    private void ClearLoadedSettings()
+    {
+        loadedSettings = null;
+        settingPicker.Items.Clear();
+        settingsStatus.Text = openedVault is null ? "Open a vault and choose a package." : "Choose a package and inspect its declaration.";
+        ShowSettingEditor();
+    }
+
+    private void DisplaySettingsPackages(VaultInventory inventory)
+    {
+        settingsPackage.Items.Clear();
+        foreach (var package in inventory.Packages) settingsPackage.Items.Add(new VersionChoice(package));
+        ClearLoadedSettings();
+    }
+
+    private void ShowSettingEditor()
+    {
+        settingText.Visible = settingChoice.Visible = settingNumber.Visible = false;
+        settingInfo.Text = "";
+        if (settingPicker.SelectedItem is not SettingChoice item) return;
+        var s = item.Setting;
+        var d = s.Definition;
+        settingInfo.Text = $"{d.Description}  |  Default: {d.Default}  |  {(s.IsOverride ? "Override" : "Default")}";
+        switch (d.Kind)
+        {
+            case "boolean":
+            case "choice":
+                settingChoice.Items.Clear();
+                foreach (var value in d.Kind == "boolean" ? new[] { "true", "false" } : d.Choices ?? Array.Empty<string>())
+                    settingChoice.Items.Add(value);
+                settingChoice.SelectedItem = s.Value;
+                settingChoice.Visible = true;
+                break;
+            case "integer":
+                settingNumber.Minimum = -1000000; settingNumber.Maximum = 1000000;
+                settingNumber.Minimum = d.Min!.Value; settingNumber.Maximum = d.Max!.Value;
+                settingNumber.Value = int.Parse(s.Value, System.Globalization.CultureInfo.InvariantCulture);
+                settingNumber.Visible = true;
+                break;
+            case "text":
+                settingText.MaxLength = d.MaxLength!.Value;
+                settingText.Text = s.Value;
+                settingText.Visible = true;
+                break;
+        }
+    }
+
+    private void InspectSettings()
+    {
+        if (openedVault is not string path || displayedRevision is not long revision ||
+            settingsPackage.SelectedItem is not VersionChoice item)
+        { Problem("Open or refresh a vault and select a package."); return; }
+        ClearLoadedSettings();
+        Run("Reading declared configuration", () => PackageVault.Open(path).ReadSettings(item.Package.Hash, revision), view =>
+        {
+            loadedSettings = view;
+            settingsStatus.Text = $"{view.Profile} / {view.ModId} {view.Version} — {view.Settings.Count} declared settings, offline only";
+            foreach (var s in view.Settings) settingPicker.Items.Add(new SettingChoice(s));
+            if (settingPicker.Items.Count > 0) settingPicker.SelectedIndex = 0;
+        }, ClearLoadedSettings);
+    }
+
+    private void SaveSetting()
+    {
+        if (loadedSettings is not ModSettingsView view || view.Revision != displayedRevision ||
+            settingPicker.SelectedItem is not SettingChoice item)
+        { Problem("Inspect package settings first."); return; }
+        var kind = item.Setting.Definition.Kind;
+        var value = kind switch
+        {
+            "boolean" or "choice" => settingChoice.SelectedItem as string ?? "",
+            "integer" => ((int)settingNumber.Value).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "text" => settingText.Text,
+            _ => ""
+        };
+        UpdateVault((v, r) => v.SetSetting(view.Hash, item.Setting.Definition.Key, value, r));
+    }
+
+    private void ResetPackageSettings()
+    {
+        if (settingsPackage.SelectedItem is not VersionChoice item) { Problem("Select a package."); return; }
+        if (Confirm($"Reset {item} settings in the active offline profile?"))
+            UpdateVault((v, r) => v.ResetSettings(item.Package.Hash, r));
+    }
+
     private void BrowseFolder(TextBox destination)
     {
         var folder = dialogs.PickFolder(this, "Choose a folder", destination.Text);
@@ -343,6 +462,7 @@ internal sealed partial class ManagerWindow : Form
     {
         displayedRevision = view.Inventory.Revision;
         DisplayProfiles(view.Inventory);
+        DisplaySettingsPackages(view.Inventory);
         grid.Rows.Clear();
         foreach (var package in view.Inventory.Packages)
         {
@@ -376,6 +496,7 @@ internal sealed partial class ManagerWindow : Form
             displayedRevision = null;
             grid.Rows.Clear();
             profilePicker.Items.Clear(); versionFrom.Items.Clear(); versionTo.Items.Clear();
+            settingsPackage.Items.Clear(); ClearLoadedSettings();
             profilesStatus.Text = "Vault state not refreshed.";
             inventoryLabel.Text = "Vault state not refreshed.";
             planResult.Text = "The operation or refresh failed. Reopen or refresh this vault before using the displayed state.";

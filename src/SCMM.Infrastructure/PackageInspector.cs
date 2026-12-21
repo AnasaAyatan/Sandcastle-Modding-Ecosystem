@@ -6,7 +6,10 @@ using Sandcastle.Mods.Core;
 
 namespace Sandcastle.Mods.Infrastructure;
 
-public sealed record PackageInfo(string ArchiveSha256, ModManifest Manifest, int FileCount, long ExpandedBytes);
+public sealed record PackageInfo(string ArchiveSha256, ModManifest Manifest, int FileCount, long ExpandedBytes)
+{
+    public IReadOnlyList<ModSettingDefinition> Settings { get; init; } = Array.Empty<ModSettingDefinition>();
+}
 
 /// <summary>Read-only ZIP inspection. Never extracts or executes a payload.</summary>
 public static class PackageInspector
@@ -44,6 +47,7 @@ public static class PackageInspector
         var names = new Dictionary<string, (string Exact, bool IsDirectory)>(StringComparer.OrdinalIgnoreCase);
         var explicitNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         ModManifest? manifest = null;
+        IReadOnlyList<ModSettingDefinition> settings = Array.Empty<ModSettingDefinition>();
         long total = 0;
         int files = 0, payloadFiles = 0;
         foreach (var entry in zip.Entries)
@@ -77,6 +81,10 @@ public static class PackageInspector
                 }
                 else names.Add(prefix, (prefix, isDir));
             }
+            if ((string.Equals(name, ModSettings.ArchivePath, StringComparison.OrdinalIgnoreCase) &&
+                (name != ModSettings.ArchivePath || directory)) ||
+                name.StartsWith(ModSettings.ArchivePath + "/", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Reserved settings path must be a canonically named file.");
             if (directory)
             {
                 if (entry.Length != 0) throw new InvalidDataException("Directory contains data.");
@@ -84,11 +92,12 @@ public static class PackageInspector
             }
 
             var isManifest = name == "manifest.json";
-            var limit = isManifest ? 64 * 1024 : MaxFile;
+            var isSettings = name == ModSettings.ArchivePath;
+            var limit = isManifest ? 64 * 1024 : isSettings ? ModSettings.MaxDeclarationBytes : MaxFile;
             if (entry.Length > limit || entry.Length < 0 || total + entry.Length > MaxExpanded)
                 throw new InvalidDataException("Expanded package size exceeds limit.");
             using var data = entry.Open();
-            using var manifestBytes = isManifest ? new MemoryStream() : null;
+            using var manifestBytes = isManifest || isSettings ? new MemoryStream() : null;
             var buffer = new byte[64 * 1024];
             long readTotal = 0;
             int count;
@@ -108,12 +117,21 @@ public static class PackageInspector
                 var offset = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
                 manifest = ManifestReader.ReadJson(new UTF8Encoding(false, true).GetString(bytes, offset, bytes.Length - offset));
             }
-            else payloadFiles++;
+            else
+            {
+                payloadFiles++;
+                if (isSettings)
+                {
+                    var bytes = manifestBytes!.ToArray();
+                    var offset = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+                    settings = ModSettings.Read(new UTF8Encoding(false, true).GetString(bytes, offset, bytes.Length - offset));
+                }
+            }
         }
         if (manifest is null || payloadFiles == 0)
             throw new InvalidDataException("Package needs a root manifest.json and at least one payload file.");
         ValidateManifest(manifest);
-        return new PackageInfo(actualHash, manifest, files, total);
+        return new PackageInfo(actualHash, manifest, files, total) { Settings = settings };
     }
 
     private static bool ValidId(string? value) => value is not null && ModId.IsMatch(value);

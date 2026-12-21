@@ -29,7 +29,7 @@ The two phases are separated so a future loader-only smoke test does not
 implicitly deploy SCSE. Rechecking verifies all recorded files and rejects
 unlisted files, altered bytes, malformed metadata and links. A failed
 stage may leave an incomplete local folder; never reuse it. Inspect
-accepts the reviewed 0.5.1, 0.5.2, 0.6.0, 0.6.1 and 0.7.0 stage metadata versions for offline inspection only.
+accepts the reviewed 0.5.1, 0.5.2, 0.6.0, 0.6.1, 0.7.0 and 0.8.0 stage metadata versions for offline inspection only.
 
 ```powershell
 $hash = "5B63D7D0E92A2448CCD13B738FF95FF1CC1026C6D718555D4DF8E6C824953AC4"

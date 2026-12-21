@@ -129,6 +129,23 @@ try
         }
         case ["vault-replace-version", var root, var oldHash, var newHash, var build]:
             return PrintPlan(PackageVault.Open(root).ReplaceVersion(oldHash, newHash, build));
+        case ["vault-settings", var root, var hash]:
+            Console.WriteLine(JsonSerializer.Serialize(PackageVault.Open(root).ReadSettings(hash), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        case ["vault-set-setting", var root, var hash, var key, var value]:
+        {
+            var vault = PackageVault.Open(root);
+            vault.SetSetting(hash, key, value);
+            Console.WriteLine(JsonSerializer.Serialize(vault.ReadSettings(hash), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["vault-reset-settings", var root, var hash]:
+        {
+            var vault = PackageVault.Open(root);
+            vault.ResetSettings(hash);
+            Console.WriteLine(JsonSerializer.Serialize(vault.ReadSettings(hash), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
         case ["vault-plan", var root, var build]:
         {
             return PrintPlan(PackageVault.Open(root).Plan(build));
@@ -259,6 +276,9 @@ try
             Console.WriteLine("vault-switch-profile <vault-directory> <name> <steam-build-id>");
             Console.WriteLine("vault-delete-profile <vault-directory> <name>");
             Console.WriteLine("vault-replace-version <vault-directory> <enabled-sha256> <replacement-sha256> <steam-build-id>");
+            Console.WriteLine("vault-settings <vault-directory> <sha256>");
+            Console.WriteLine("vault-set-setting <vault-directory> <sha256> <key> <value>");
+            Console.WriteLine("vault-reset-settings <vault-directory> <sha256>");
             Console.WriteLine("vault-plan|vault-rollback <vault-directory> <steam-build-id>");
             Console.WriteLine("stage-diagnostics <official-loader-zip> <observed-sha256> <built-plugin-directory> <new-stage-directory>");
             Console.WriteLine("inspect-stage <stage-directory>");
