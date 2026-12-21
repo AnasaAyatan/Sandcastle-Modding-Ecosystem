@@ -1,0 +1,291 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Sandcastle.Mods.Infrastructure;
+using Sandcastle.Mods.Runtime;
+using Sandcastle.Mods.Sdk;
+
+namespace Sandcastle.Mods.Desktop;
+
+internal sealed class ScriptedDialogs : IManagerDialogs
+{
+    internal readonly Queue<string?> Folders = new();
+    internal readonly Queue<string?> Files = new();
+    internal readonly Queue<bool> Answers = new();
+    internal readonly List<string> Errors = new();
+    public string? PickFolder(IWin32Window owner, string description, string? initial) => Folders.Dequeue();
+    public string? PickFile(IWin32Window owner, string filter) => Files.Dequeue();
+    public bool Confirm(IWin32Window owner, string message) => Answers.Dequeue();
+    public void Error(IWin32Window owner, string message) => Errors.Add(message);
+    internal bool Consumed => Folders.Count == 0 && Files.Count == 0 && Answers.Count == 0;
+}
+
+internal sealed record UiCheck(string Name, bool Passed, string? Detail = null);
+internal sealed record UiReport(string ProductVersion, string Mode, IReadOnlyList<UiCheck> Checks, bool Passed)
+{
+    public bool RuntimeEnabled => false;
+    public bool InstallAuthorized => false;
+}
+
+internal static class DesktopUiHarness
+{
+    internal static int Run(Guid id)
+    {
+        // Only a GUID is accepted: no caller-supplied game, vault or arbitrary target paths.
+        var temp = new DirectoryInfo(Path.GetTempPath());
+        for (DirectoryInfo? d = temp; d is not null; d = d.Parent)
+        {
+            string directory = d.FullName;
+            if (!d.Exists || (d.Attributes & FileAttributes.ReparsePoint) != 0 ||
+                string.Equals(d.Name, "steamapps", StringComparison.OrdinalIgnoreCase) ||
+                (string.Equals(d.Name, "Sandcastle", StringComparison.OrdinalIgnoreCase) &&
+                 string.Equals(d.Parent?.Name, "BubblebirdStudio", StringComparison.OrdinalIgnoreCase)) ||
+                new[] { "Sandcastle.exe", "UnityPlayer.dll", ".scmm-vault", ".scmm-catalog", ".scmm-lab", "deployment.json" }
+                    .Any(name => File.Exists(Path.Combine(directory, name)))) return 2;
+        }
+        var root = Path.Combine(temp.FullName, "scmm-ui-test-" + id.ToString("N"));
+        if (File.Exists(root) || Directory.Exists(root)) return 2;
+        Directory.CreateDirectory(root);
+        var checks = new List<UiCheck>();
+        var dialogs = new ScriptedDialogs();
+        bool finished = false;
+        try
+        {
+            using var window = new ManagerWindow(dialogs);
+            window.Shown += async (_, _) =>
+            {
+                try
+                {
+                    await window.RunSyntheticUiChecks(root, dialogs, checks);
+                    finished = true;
+                }
+                catch (Exception ex)
+                {
+                    checks.Add(new UiCheck("UI workflow stopped", false, ex.ToString()));
+                }
+                finally
+                {
+                    // The isolated test process owns this message loop.
+                    Application.ExitThread();
+                }
+            };
+            Application.Run(window);
+        }
+        catch (Exception ex) { checks.Add(new UiCheck("UI harness setup", false, ex.ToString())); }
+        bool passed = finished && checks.Count == ManagerWindow.ExpectedUiChecks && checks.All(c => c.Passed);
+        var report = new UiReport(SdkInfo.ProductVersion, "synthetic-ui-events", checks, passed);
+        using var stream = new FileStream(Path.Combine(root, "report.json"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        JsonSerializer.Serialize(stream, report, new JsonSerializerOptions { WriteIndented = true });
+        stream.Flush(true);
+        return passed ? 0 : 2;
+    }
+}
+
+// This test surface exercises the actual WinForms controls and their registered handlers while a
+// Windows message loop is running. Only dialogs are scripted; no backend service is mocked.
+internal sealed partial class ManagerWindow
+{
+    internal const int ExpectedUiChecks = 21;
+    private const string TestBuild = "27471280";
+    private const string FixtureManifest = """
+        "AppState"
+        {
+          "appid" "3216520"
+          "installdir" "Sandcastle"
+          "StateFlags" "4"
+          "buildid" "27471280"
+          "TargetBuildID" "0"
+          "BytesToDownload" "0"
+          "BytesDownloaded" "0"
+          "InstalledDepots" { "123" { "manifest" "456" } }
+        }
+        """;
+
+    private static IEnumerable<Control> Descendants(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            yield return child;
+            foreach (var descendant in Descendants(child)) yield return descendant;
+        }
+    }
+
+    private async Task Click(int tab, string caption, int occurrence = 0)
+    {
+        if (busy) throw new InvalidOperationException("Unexpected busy state.");
+        tabs.SelectedIndex = tab;
+        await Task.Yield();
+        var b = Descendants(tabs.TabPages[tab]).OfType<Button>().Where(c => c.Text == caption).ElementAt(occurrence);
+        if (!b.CanSelect) throw new InvalidOperationException("Button not selectable: " + caption);
+        b.PerformClick();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (busy)
+        {
+            if (DateTime.UtcNow >= deadline) throw new TimeoutException("UI operation timed out: " + caption);
+            await Task.Delay(25);
+        }
+        await Task.Yield();
+    }
+
+    internal async Task RunSyntheticUiChecks(string root, ScriptedDialogs script, List<UiCheck> results)
+    {
+        void Check(string name, bool ok)
+        {
+            results.Add(new UiCheck(name, ok));
+            if (!ok) throw new InvalidOperationException("Assertion failed: " + name);
+        }
+        void SelectOnly() { grid.ClearSelection(); grid.Rows[0].Selected = true; }
+        bool OneMod(bool enabled) => grid.Rows.Count == 1 && grid.Rows[0].Tag is VaultPackage p &&
+            p.Id == "example.ui" && p.Enabled == enabled;
+        bool Completed() => status.Text.EndsWith("completed (offline).", StringComparison.Ordinal);
+        Check("initial window state", VerifyInitialState());
+
+        var steam = Path.Combine(root, "steamapps");
+        var game = Path.Combine(steam, "common", "Sandcastle");
+        Directory.CreateDirectory(game);
+        string acf = Path.Combine(steam, "appmanifest_3216520.acf");
+        File.WriteAllText(acf, FixtureManifest);
+        var hashes = new Dictionary<string, string>();
+        foreach (var name in InstallationProbe.RequiredFiles)
+        {
+            var path = Path.Combine(game, name.Replace('\\', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Minimal synthetic header used only for the read-only fingerprint fixture.
+            byte[] data = new byte[128];
+            if (name.EndsWith(".exe", StringComparison.Ordinal) || name.EndsWith(".dll", StringComparison.Ordinal))
+            {
+                data[0] = 0x4D; data[1] = 0x5A; data[0x3C] = 64; data[64] = 0x50; data[65] = 0x45;
+                data[68] = 0x64; data[69] = 0x86; data[84] = 2; data[88] = 0x0B; data[89] = 0x02;
+            }
+            File.WriteAllBytes(path, data);
+            hashes.Add(name, Convert.ToHexString(SHA256.HashData(data)));
+        }
+        var observation = new { buildId = TestBuild, platform = "win-x64", unityVersion = "6000.4.10f1",
+            status = "observed-unverified", fingerprints = hashes };
+        string catalog = Path.Combine(root, "synthetic-observation.json");
+        File.WriteAllText(catalog, JsonSerializer.Serialize(new { schemaVersion = 1, steamAppId = "3216520", builds = new[] { observation } }));
+        var before = Directory.GetFiles(steam, "*", SearchOption.AllDirectories)
+            .ToDictionary(p => p, p => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p))));
+        script.Folders.Enqueue(game);
+        await Click(0, "Browse…");
+        script.Files.Enqueue(catalog);
+        await Click(0, "Browse…", 1);
+        Check("browse buttons populate chosen synthetic paths", gamePath.Text == game && catalogPath.Text == catalog);
+        await Click(0, "Probe installation");
+        Check("probe button reports observed match without enabling runtime",
+            Completed() && build.Text == TestBuild && probeResult.Text.Contains("Baseline matches: True", StringComparison.Ordinal) &&
+            probeResult.Text.Contains("Runtime enabled: False", StringComparison.Ordinal));
+        Check("probe leaves synthetic installation unchanged",
+            Directory.GetFiles(steam, "*", SearchOption.AllDirectories).Length == before.Count &&
+            before.All(x => File.Exists(x.Key) && Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(x.Key))) == x.Value));
+
+        File.WriteAllText(acf, FixtureManifest.Replace(TestBuild, "99999999", StringComparison.Ordinal));
+        await Click(0, "Probe installation");
+        Check("unknown build clears planning target", build.Text == "" && probeResult.Text.Contains("Baseline matches: False", StringComparison.Ordinal));
+        File.WriteAllText(acf, FixtureManifest);
+
+        using (var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+        {
+            var now = DateTimeOffset.UtcNow;
+            string Stamp(DateTimeOffset time) => time.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+            string payload = JsonSerializer.Serialize(new { schemaVersion = 1, steamAppId = "3216520",
+                feedId = "sandcastle.compatibility", sequence = 1, issuedAtUtc = Stamp(now),
+                expiresAtUtc = Stamp(now.AddDays(1)), builds = new[] { observation } });
+            var cachePath = Path.Combine(root, "signed-cache");
+            var keyPath = Path.Combine(root, "ephemeral-public.pem");
+            File.WriteAllText(keyPath, signer.ExportSubjectPublicKeyInfoPem());
+            using var pub = SignedCatalog.ReadPublicKey(File.ReadAllText(keyPath));
+            CatalogCache.Initialize(cachePath, pub).Import(SignedCatalog.Seal(payload, signer, now), pub, now);
+            script.Folders.Enqueue(cachePath); script.Files.Enqueue(keyPath);
+            await Click(0, "Probe with signed cache…");
+            Check("signed cache probe button authenticates and fills target",
+                Completed() && build.Text == TestBuild && probeResult.Text.Contains("Authenticated local cache", StringComparison.Ordinal));
+        }
+
+        script.Folders.Enqueue(root); script.Answers.Enqueue(false);
+        await Click(1, "New vault…");
+        Check("cancel new vault leaves workspace unchanged", openedVault is null && Directory.GetDirectories(root, "scmm-vault-*").Length == 0);
+        script.Folders.Enqueue(root); script.Answers.Enqueue(true);
+        await Click(1, "New vault…");
+        var vault = openedVault ?? throw new InvalidOperationException("Vault not created.");
+        Check("create vault button displays fresh inventory", Completed() && grid.Rows.Count == 0 &&
+            PackageVault.Open(vault).Inventory().Revision == 0 && vaultPath.Text == vault);
+
+        var zip = Path.Combine(root, "ui-example.zip");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            WriteEntry(archive, "manifest.json", JsonSerializer.Serialize(new { schemaVersion = 1,
+                id = "example.ui", name = "Synthetic UI fixture", version = "1.0.0", apiVersion = "*",
+                gameBuilds = new[] { TestBuild }, dependencies = Array.Empty<object>(), conflicts = Array.Empty<string>() }));
+            WriteEntry(archive, "payload/README.txt", "Original non-executable fixture.");
+        }
+        string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip)));
+        digest.Text = new string('0', 64);
+        script.Files.Enqueue(zip); script.Answers.Enqueue(true);
+        await Click(1, "Import ZIP…");
+        Check("incorrect ZIP hash rejected through import button", script.Errors.Count == 1 &&
+            PackageVault.Open(vault).Inventory().Packages.Count == 0);
+        script.Errors.Clear();
+        digest.Text = hash;
+        script.Files.Enqueue(zip); script.Answers.Enqueue(true);
+        await Click(1, "Import ZIP…");
+        Check("import button stores disabled package and displays it", Completed() && OneMod(false));
+        SelectOnly(); await Click(1, "Enable");
+        Check("enable button commits selection and displays load order", Completed() && OneMod(true) &&
+            planResult.Text.Contains("example.ui", StringComparison.Ordinal) && PackageVault.Open(vault).Inventory().Packages.Single().Enabled);
+
+        build.Text = "99999999";
+        await Click(1, "Check load plan");
+        Check("load plan button shows incompatible build rejection", Completed() && planResult.Text.StartsWith("Rejected plan:", StringComparison.Ordinal));
+        build.Text = TestBuild;
+        SelectOnly(); await Click(1, "Disable");
+        Check("disable button clears selected load plan", Completed() && OneMod(false) && planResult.Text.Contains("(No selected mods)", StringComparison.Ordinal));
+        SelectOnly(); script.Answers.Enqueue(true); await Click(1, "Remove");
+        Check("remove button retains archive for offline rollback", Completed() && grid.Rows.Count == 0 &&
+            File.Exists(Path.Combine(vault, "archives", hash + ".zip")));
+        script.Answers.Enqueue(true); await Click(1, "Rollback vault");
+        Check("rollback button restores removed package", Completed() && OneMod(false));
+        script.Folders.Enqueue(vault); await Click(1, "Open vault…");
+        Check("open vault button refreshes same persisted inventory", Completed() && OneMod(false) && vaultPath.Text == vault);
+        PackageVault.Open(vault).SetEnabled(hash, true, TestBuild);
+        await Click(1, "Refresh");
+        Check("refresh button observes external offline revision", Completed() && OneMod(true));
+        script.Answers.Enqueue(true); await Click(1, "Disable all");
+        Check("disable all button clears offline selection", Completed() && OneMod(false) &&
+            PackageVault.Open(vault).Inventory().Packages.All(p => !p.Enabled));
+
+        var loader = Path.Combine(root, "fake-loader.zip");
+        using (var archive = ZipFile.Open(loader, ZipArchiveMode.Create))
+            foreach (var name in new[] { "winhttp.dll", "doorstop_config.ini", "BepInEx/core/BepInEx.Core.dll", "BepInEx/core/BepInEx.Unity.IL2CPP.dll" })
+                WriteEntry(archive, name, "non-executable staged fixture");
+        var plugins = Path.Combine(root, "fake-output");
+        Directory.CreateDirectory(plugins);
+        foreach (var name in new[] { "SCSE.BepInEx.dll", "SCSE.Runtime.dll", "SCSE.Sdk.dll" })
+            File.WriteAllText(Path.Combine(plugins, name), "non-executable diagnostics fixture");
+        var stage = Path.Combine(root, "stage");
+        DiagnosticStage.Create(loader, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(loader))), plugins, stage);
+        var lab = Path.Combine(root, "lab");
+        DeploymentLab.Create(stage, lab);
+        DeploymentLab.Open(lab).Install(stage, "loader");
+        DeploymentLab.Open(lab).Install(stage, "diagnostic");
+        script.Folders.Enqueue(lab); await Click(2, "Browse…");
+        await Click(2, "Inspect journal");
+        Check("inspect journal button displays installed synthetic payload",
+            Completed() && labResult.Text.Contains("State: diagnostic-installed", StringComparison.Ordinal));
+        script.Answers.Enqueue(false);
+        await Click(2, "Recover lab…");
+        Check("cancel recovery leaves installed lab intact", DeploymentLab.Open(lab).Status().State == "diagnostic-installed");
+        script.Answers.Enqueue(true);
+        await Click(2, "Recover lab…");
+        var end = DeploymentLab.Open(lab).Status();
+        Check("recover button removes synthetic payload and preserves original", Completed() &&
+            end.State == "rolled-back" && end.LoaderFiles + end.DiagnosticFiles == 0 && end.OriginalPreserved &&
+            labResult.Text.Contains("Runtime enabled: False", StringComparison.Ordinal) && script.Consumed && script.Errors.Count == 0);
+    }
+
+    private static void WriteEntry(ZipArchive archive, string name, string text)
+    {
+        using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+        writer.Write(text);
+    }
+}

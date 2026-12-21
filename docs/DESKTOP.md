@@ -1,4 +1,4 @@
-# SCMM standalone Windows development preview — v0.6.0
+# SCMM standalone Windows development preview — v0.6.1
 
 SCMM.Desktop is an original WinForms application targeting .NET 10 on Windows.
 It calls the same offline package, compatibility and recovery services as the
@@ -16,8 +16,22 @@ dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build
 
 Self-test constructs the window without displaying it and checks the three
 tabs, bundled baseline and initial empty state. It does not test appearance,
-interactive events or screen scaling. CI builds on Windows; manual UI
-validation is still required.
+interactive events or screen scaling. Phase 6.1 additionally supplies a
+scripted WinForms event suite. Run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-Desktop.ps1
+```
+
+This starts the actual window and drives 21 checks in the WinForms message
+loop with programmatic button clicks, using scripted answers in place of native
+dialogs and real backend services. It creates only a fresh GUID-named
+temporary workspace with a fictional Steam installation, an original fixture
+ZIP, an ephemeral signing key, and a synthetic recovery lab. It reports
+per-check outcomes and the workspace path, and fails on missing or invalid
+report, nonzero exit, or timeout. The real installation, saves, existing vaults,
+and actual loader are not used. No physical mouse or keyboard input, native
+dialog appearance, high-DPI layout, or accessibility is verified.
 
 ## Compatibility
 

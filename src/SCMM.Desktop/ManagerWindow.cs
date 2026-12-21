@@ -6,7 +6,7 @@ namespace Sandcastle.Mods.Desktop;
 
 /// <summary>Offline GUI. The same validated services drive the terminal and desktop manager.
 /// No game launch, in-process hooks, extraction, or game installation is exposed here.</summary>
-internal sealed class ManagerWindow : Form
+internal sealed partial class ManagerWindow : Form
 {
     private static readonly Color Ink = Color.FromArgb(23, 35, 45);
     private static readonly Color Slate = Color.FromArgb(48, 63, 73);
@@ -24,11 +24,13 @@ internal sealed class ManagerWindow : Form
     private readonly DataGridView grid = new() { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, ReadOnly = true, MultiSelect = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, RowHeadersVisible = false, AutoGenerateColumns = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None };
     private readonly TextBox labPath = Field();
     private readonly TextBox labResult = Output();
+    private readonly IManagerDialogs dialogs;
     private string? openedVault;
     private bool busy;
 
-    internal ManagerWindow()
+    internal ManagerWindow(IManagerDialogs? dialogs = null)
     {
+        this.dialogs = dialogs ?? new NativeManagerDialogs();
         Text = $"Sandcastle Modding Ecosystem — SCMM {SdkInfo.ProductVersion}";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -156,27 +158,17 @@ internal sealed class ManagerWindow : Form
 
     private void BrowseFolder(TextBox destination)
     {
-        using var dialog = new FolderBrowserDialog { Description = "Choose a folder", ShowNewFolderButton = false };
-        if (Directory.Exists(destination.Text)) dialog.SelectedPath = destination.Text;
-        if (dialog.ShowDialog(this) == DialogResult.OK) destination.Text = dialog.SelectedPath;
+        var folder = dialogs.PickFolder(this, "Choose a folder", destination.Text);
+        if (folder is not null) destination.Text = folder;
     }
     private void BrowseFile(TextBox destination, string filter)
     {
         var file = PickFile(filter);
         if (file is not null) destination.Text = file;
     }
-    private string? PickFile(string filter)
-    {
-        using var dialog = new OpenFileDialog { Filter = filter, CheckFileExists = true, Multiselect = false };
-        return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
-    }
-    private string? PickFolder(string description)
-    {
-        using var dialog = new FolderBrowserDialog { Description = description, ShowNewFolderButton = false };
-        return dialog.ShowDialog(this) == DialogResult.OK ? dialog.SelectedPath : null;
-    }
-    private bool Confirm(string message) =>
-        MessageBox.Show(this, message, "SCMM — Confirm offline action", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    private string? PickFile(string filter) => dialogs.PickFile(this, filter);
+    private string? PickFolder(string description) => dialogs.PickFolder(this, description, null);
+    private bool Confirm(string message) => dialogs.Confirm(this, message);
     private void Problem(string message) => status.Text = message;
 
     // No UI access on worker threads. Keep paths and selected IDs immutable during work.
@@ -197,7 +189,7 @@ internal sealed class ManagerWindow : Form
         {
             onError?.Invoke();
             status.Text = description + " — failed; inspect the error.";
-            MessageBox.Show(this, ex.Message, "SCMM operation failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            dialogs.Error(this, ex.Message);
         }
         finally
         {
