@@ -273,6 +273,18 @@ public static class SaveProtection
         return Report(path, ReadVerified(path));
     }
 
+    // The trial gate checks a recent snapshot still matches the live source, not just its own payload.
+    internal static void VerifyCurrent(string source, string snapshot)
+    {
+        source = Full(source); snapshot = Full(snapshot);
+        Disjoint(source, snapshot);
+        RequireGameClosed();
+        CheckDirectory(source, source: true);
+        var m = ReadVerified(snapshot);
+        Same(new Tree(m.Directories, m.Files), Scan(source));
+        RequireGameClosed();
+    }
+
     public static SaveSnapshotReport Recover(string snapshot, string destination)
     {
         snapshot = Full(snapshot); destination = Full(destination);

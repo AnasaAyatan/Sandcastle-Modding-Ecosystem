@@ -101,6 +101,34 @@ internal static class Phase5Tests
             catch (Exception e) when (e is InvalidDataException || e is JsonException || e is InvalidOperationException) { return; }
             throw new Exception("Invalid evidence accepted.");
         }
+        // CI supplies the genuine observed loader stage; only synthetic Steam metadata and inert PE fixtures are used.
+        var realStage = Environment.GetEnvironmentVariable("SCMM_TEST_OBSERVED_STAGE");
+        if (!string.IsNullOrWhiteSpace(realStage))
+            test("genuine loader trial journal installs and recovers synthetic Steam target", () => InFixture((game, acf, observed) =>
+            {
+                var root = Path.GetDirectoryName(Path.GetDirectoryName(acf)!)!;
+                var catalog = Path.Combine(root, "catalog.json");
+                File.WriteAllText(catalog, CatalogJson(observed));
+                var inventory = Path.Combine(root, "inventory.json");
+                RuntimeInventory.Capture(game, catalog, realStage, inventory);
+                var source = Directory.CreateDirectory(Path.Combine(root, "BubblebirdStudio", "Sandcastle")).FullName;
+                File.WriteAllText(Path.Combine(source, "world.sav"), "inert synthetic save");
+                var snapshot = Path.Combine(root, "snapshot");
+                SaveProtection.Create(source, snapshot);
+                var session = Path.Combine(root, "trial");
+                RuntimeLoaderTrial.Install(game, catalog, realStage, inventory, source, snapshot, session);
+                Check(File.Exists(Path.Combine(game, "winhttp.dll")));
+                Check(!Directory.Exists(Path.Combine(game, "BepInEx", "plugins", "SCSE")));
+                Check(File.Exists(Path.Combine(session, "trial.json")));
+                File.WriteAllText(Path.Combine(game, "BepInEx", "generated.log"), "generated fixture");
+                File.WriteAllText(Path.Combine(game, "unknown.txt"), "unowned fixture");
+                var diff = RuntimeLoaderTrial.Recover(session);
+                Check(!diff.Unchanged && diff.AddedFiles.SequenceEqual(new[] { "unknown.txt" }));
+                Check(File.ReadAllText(Path.Combine(session, "quarantine", "BepInEx", "generated.log")) == "generated fixture");
+                Check(File.ReadAllText(Path.Combine(source, "world.sav")) == "inert synthetic save");
+                File.Delete(Path.Combine(game, "unknown.txt")); // synthetic fixture only
+                Check(RuntimeLoaderTrial.Recover(session).Unchanged);
+            }));
         test("runtime assembly fingerprint uses compatible streaming SHA256 and preserves file", () => InFixture((game, _, _) =>
         {
             string path = Path.Combine(game, "test-assembly.dll");

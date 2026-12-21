@@ -1,0 +1,55 @@
+# Developer-only first live loader trial (0.10.0 candidate)
+
+This is not a release installer. It installs only the verified observed
+BepInEx loader from a private Phase 10 stage; no SCSE assemblies, other
+plugins, gameplay hooks or save changes are requested. It never starts a game.
+The candidate version stays at 0.10.0 to reuse the verified Phase 10 stage.
+
+Prerequisites: independently check applicable game and platform terms, finish
+Steam Cloud sync and disable Cloud for this game until rollback, ensure Steam
+is not downloading/updating the game, close Sandcastle, and keep it closed
+during operations. Avoid loading any world. Main-menu-only launches can still
+change settings or saves; a snapshot is not protection against all game or
+loader bugs and installation byte inventories are not full backups.
+
+Run the Phase 10 preparation script first. Keep the resulting stage, inventory,
+and verified save snapshot private and unchanged. Capture a new snapshot if
+the live save tree no longer matches the prepared snapshot. Use a dedicated
+new session under the repository's ignored local/ folder on the same volume as
+the Steam installation. Do not move, edit, delete or commit the session.
+
+```powershell
+dotnet run --project src/SCMM.Cli -c Release --no-build -- trial-rehearse-loader "$stage"
+dotnet run --project src/SCMM.Cli -c Release --no-build -- trial-install-loader "$gameDir" compatibility/builds.json "$stage" "$inventory" "$saveDir" "$snapshot" "$session" --confirm-loader-only
+```
+
+The explicit flag is intended for individually approved developer testing,
+not general distribution. The install checks the observed stage and the full
+inventory, root collisions, closed game process, local session and live save
+snapshot. It creates and verifies a private loader-only payload and flushes
+the recovery journal before moving root entries. Each move refuses an existing
+destination; the proxy DLL is moved last. Do not start the game after a partial
+failure. No existing game entry is intentionally overwritten.
+
+After a successful install, launch normally through Steam, wait for the title
+menu only, then close without opening or creating a world. The first IL2CPP
+bootstrap may take longer than usual. Do not force a launch if Steam has
+updated the build. Report visible menu or failure and relevant local
+BepInEx/LogOutput.log lines; no proprietary assemblies or save data.
+
+To recover after installation or interruption, close the game and run:
+
+```powershell
+dotnet run --project src/SCMM.Cli -c Release --no-build -- trial-recover "$session"
+```
+
+The journal, unmodified stage and baseline are required. Recovery quarantines
+successfully moved roots (including generated loader data); it never deletes
+or overwrites files. Pending payload roots and previously quarantined roots
+are not touched. A final full installation diff reports changes outside the
+owned roots or any updated original files; investigate these separately,
+never delete them blindly. Missing/corrupt journal or redirected roots stop
+recovery and need individual review. Private session integrity and no
+concurrent Steam/game writes are assumptions, not enforced OS security
+boundaries. Steam verification may be needed if originals differ. Do not
+enable Cloud until original game state and local saves have been reviewed.

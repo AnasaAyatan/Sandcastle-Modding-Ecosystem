@@ -1,6 +1,6 @@
 # Runtime diagnostic preparation (Phase 10, v0.10.0)
 
-The project remains **non-installing and runtime-disabled**. The original
+Phase 10 preparation remains **non-installing and runtime-disabled**. The original
 diagnostic adapter now emits a single structured v2 entrypoint record, with
 a random run ID, UTC, Windows/CPU information, selected product/API versions,
 read-only game probe result and SHA-256 of the files corresponding to five
@@ -74,3 +74,6 @@ A byte inventory is not a complete installation backup or an uninstall
 journal. Restoring overwritten files may require Steam's Verify integrity;
 it does not guarantee removal of additional files. Do not test with valuable
 worlds; actual save format and mod compatibility remain unknown.
+
+A separate, explicitly consented developer-only [loader trial](LOADER-TRIAL.md)
+provides a journaled additive deployment and quarantine recovery for this candidate.

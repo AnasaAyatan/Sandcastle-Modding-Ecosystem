@@ -40,6 +40,15 @@ internal static class SaveProtectionTests
             Check(Directory.Exists(Path.Combine(dest, "files", "worlds", "empty")));
             Check(Directory.GetFiles(source, "*", SearchOption.AllDirectories).Length == 2);
         }));
+        test("trial save gate requires verified snapshot to match current source", () => Fixture((root, source) =>
+        {
+            var snapshot = Path.Combine(root, "snapshot");
+            SaveProtection.Create(source, snapshot);
+            SaveProtection.VerifyCurrent(source, snapshot);
+            File.WriteAllText(Path.Combine(source, "Game.profile"), "changed since backup");
+            Reject(() => SaveProtection.VerifyCurrent(source, snapshot));
+            Check(SaveProtection.Verify(snapshot).FileCount == 2);
+        }));
         test("save recovery writes exact bytes to a fresh offline destination", () => Fixture((root, source) =>
         {
             string snap = Path.Combine(root, "snapshot"), recovered = Path.Combine(root, "recovered");

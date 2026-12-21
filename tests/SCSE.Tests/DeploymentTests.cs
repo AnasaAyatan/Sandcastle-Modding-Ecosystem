@@ -66,6 +66,78 @@ internal static class DeploymentTests
                 Reject(() => RuntimeInventory.Capture(target, "unused.json", stage, inventory));
                 Check(!File.Exists(inventory));
             }));
+        test("real-trial payload includes loader only, excludes diagnostic", () =>
+            Fixture((zip, plugins, stage, target, hash) =>
+            {
+                var candidate = DiagnosticStage.Create(zip, hash, plugins, stage);
+                var payload = Path.Combine(Path.GetDirectoryName(target)!, "payload");
+                Directory.CreateDirectory(payload);
+                RuntimeLoaderTrial.PreparePayload(stage, payload, candidate);
+                Check(!Directory.Exists(Path.Combine(payload, "BepInEx", "plugins", "SCSE")));
+                Check(Directory.GetFiles(payload, "*", SearchOption.AllDirectories).Length == loaderNames.Length);
+            }));
+        test("real-trial root move and quarantine preserve original and generated files", () =>
+            Fixture((zip, plugins, stage, target, hash) =>
+            {
+                var candidate = DiagnosticStage.Create(zip, hash, plugins, stage);
+                var parent = Path.GetDirectoryName(target)!;
+                var payload = Directory.CreateDirectory(Path.Combine(parent, "payload")).FullName;
+                var quarantine = Directory.CreateDirectory(Path.Combine(parent, "quarantine")).FullName;
+                var sentinel = Path.Combine(target, "original.txt");
+                File.WriteAllText(sentinel, "preserve");
+                RuntimeLoaderTrial.PreparePayload(stage, payload, candidate);
+                var roots = RuntimeLoaderTrial.Roots(candidate);
+                Check(roots[^1] == "winhttp.dll");
+                RuntimeLoaderTrial.InstallRoots(target, payload, roots);
+                File.WriteAllText(Path.Combine(target, "BepInEx", "LogOutput.log"), "generated");
+                RuntimeLoaderTrial.RecoverRoots(target, payload, quarantine, roots);
+                RuntimeLoaderTrial.RecoverRoots(target, payload, quarantine, roots);
+                Check(File.ReadAllText(sentinel) == "preserve");
+                Check(Directory.GetFileSystemEntries(target).SequenceEqual(new[] { sentinel }));
+                Check(File.ReadAllText(Path.Combine(quarantine, "BepInEx", "LogOutput.log")) == "generated");
+                Check(File.Exists(Path.Combine(quarantine, "winhttp.dll")));
+            }));
+        test("real-trial collision refuses all moves", () =>
+            Fixture((zip, plugins, stage, target, hash) =>
+            {
+                var candidate = DiagnosticStage.Create(zip, hash, plugins, stage);
+                var payload = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(target)!, "payload")).FullName;
+                RuntimeLoaderTrial.PreparePayload(stage, payload, candidate);
+                File.WriteAllText(Path.Combine(target, "winhttp.dll"), "existing");
+                Reject(() => RuntimeLoaderTrial.InstallRoots(target, payload, RuntimeLoaderTrial.Roots(candidate)));
+                Check(File.ReadAllText(Path.Combine(target, "winhttp.dll")) == "existing");
+                Check(!Directory.Exists(Path.Combine(target, "BepInEx")));
+            }));
+        test("real-trial interrupted move recovery cannot take a pending colliding root", () =>
+            Fixture((zip, plugins, stage, target, hash) =>
+            {
+                var candidate = DiagnosticStage.Create(zip, hash, plugins, stage);
+                var parent = Path.GetDirectoryName(target)!;
+                var payload = Directory.CreateDirectory(Path.Combine(parent, "payload")).FullName;
+                var quarantine = Directory.CreateDirectory(Path.Combine(parent, "quarantine")).FullName;
+                RuntimeLoaderTrial.PreparePayload(stage, payload, candidate);
+                Directory.Move(Path.Combine(payload, "BepInEx"), Path.Combine(target, "BepInEx"));
+                File.WriteAllText(Path.Combine(target, "winhttp.dll"), "external");
+                RuntimeLoaderTrial.RecoverRoots(target, payload, quarantine, RuntimeLoaderTrial.Roots(candidate));
+                Check(File.ReadAllText(Path.Combine(target, "winhttp.dll")) == "external");
+                Check(Directory.Exists(Path.Combine(quarantine, "BepInEx")));
+                Check(File.Exists(Path.Combine(payload, "winhttp.dll")));
+            }));
+        test("real-trial recovery preserves root that reappears after quarantine", () =>
+            Fixture((zip, plugins, stage, target, hash) =>
+            {
+                var candidate = DiagnosticStage.Create(zip, hash, plugins, stage);
+                var parent = Path.GetDirectoryName(target)!;
+                var payload = Directory.CreateDirectory(Path.Combine(parent, "payload")).FullName;
+                var quarantine = Directory.CreateDirectory(Path.Combine(parent, "quarantine")).FullName;
+                RuntimeLoaderTrial.PreparePayload(stage, payload, candidate);
+                var roots = RuntimeLoaderTrial.Roots(candidate);
+                RuntimeLoaderTrial.InstallRoots(target, payload, roots);
+                RuntimeLoaderTrial.RecoverRoots(target, payload, quarantine, roots);
+                File.WriteAllText(Path.Combine(target, "winhttp.dll"), "external");
+                RuntimeLoaderTrial.RecoverRoots(target, payload, quarantine, roots);
+                Check(File.ReadAllText(Path.Combine(target, "winhttp.dll")) == "external");
+            }));
         test("stage rejects wrong SHA256 before creating staging directory", () =>
             Fixture((zip, plugins, stage, _, _) =>
             {

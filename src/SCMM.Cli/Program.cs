@@ -182,6 +182,25 @@ try
             Console.WriteLine(JsonSerializer.Serialize(SaveProtection.Recover(snapshot, destination), new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
+        case ["trial-install-loader", var game, var catalog, var stage, var inventory, var save, var snapshot, var session, "--confirm-loader-only"]:
+        {
+            var directory = RuntimeLoaderTrial.Install(game, catalog, stage, inventory, save, snapshot, session);
+            Console.WriteLine(JsonSerializer.Serialize(new { State = "loader-files-installed-no-launch", Session = directory,
+                ScseInstalled = false, RuntimeEnabled = false }, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["trial-rehearse-loader", var stage]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { LoaderFiles = RuntimeLoaderTrial.Rehearse(stage),
+                State = "synthetic-rehearsal-recovered", RuntimeEnabled = false }));
+            return 0;
+        }
+        case ["trial-recover", var session]:
+        {
+            var diff = RuntimeLoaderTrial.Recover(session);
+            Console.WriteLine(JsonSerializer.Serialize(diff, new JsonSerializerOptions { WriteIndented = true }));
+            return diff.Unchanged ? 0 : 2;
+        }
         case ["runtime-inventory-capture", var game, var catalog, var stage, var destination]:
         {
             var m = RuntimeInventory.Capture(game, catalog, stage, destination);
@@ -331,6 +350,9 @@ try
             Console.WriteLine("save-verify <snapshot-directory>");
             Console.WriteLine("save-compare <snapshot-directory> <vault-directory> <steam-build-id>");
             Console.WriteLine("save-recover <snapshot-directory> <new-offline-recovery-directory>");
+            Console.WriteLine("trial-install-loader <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-loader-only");
+            Console.WriteLine("trial-rehearse-loader <stage>");
+            Console.WriteLine("trial-recover <session>");
             Console.WriteLine("runtime-inventory-capture <steam-game-directory> <catalog-json> <stage> <new-inventory-json>");
             Console.WriteLine("runtime-inventory-compare <steam-game-directory> <catalog-json> <inventory-json>");
             Console.WriteLine("verify-runtime-evidence <stage-directory> <steam-game-directory> <observation-catalog-json> <single-launch-log>");
