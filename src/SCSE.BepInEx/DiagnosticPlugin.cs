@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BepInEx;
@@ -16,14 +15,8 @@ namespace Sandcastle.Mods.BepInExAdapter;
 [BepInProcess("Sandcastle.exe")]
 public sealed class DiagnosticPlugin : BasePlugin
 {
-    private static string Fingerprint(Assembly assembly)
-    {
-        var path = assembly.Location;
-        if (string.IsNullOrEmpty(path)) throw new InvalidDataException("Assembly location unavailable.");
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (file.Length <= 0 || file.Length > 128L * 1024 * 1024) throw new InvalidDataException("Assembly size invalid.");
-        return Convert.ToHexString(SHA256.HashData(file));
-    }
+    private static string Fingerprint(Assembly assembly) =>
+        DiagnosticContract.FingerprintAssemblyFile(assembly.Location);
 
     public override void Load()
     {

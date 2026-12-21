@@ -101,6 +101,21 @@ internal static class Phase5Tests
             catch (Exception e) when (e is InvalidDataException || e is JsonException || e is InvalidOperationException) { return; }
             throw new Exception("Invalid evidence accepted.");
         }
+        test("runtime assembly fingerprint uses compatible streaming SHA256 and preserves file", () => InFixture((game, _, _) =>
+        {
+            string path = Path.Combine(game, "test-assembly.dll");
+            File.WriteAllBytes(path, new byte[] { 97, 98, 99 });
+            Check(DiagnosticContract.FingerprintAssemblyFile(path) == "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD");
+            Check(File.ReadAllBytes(path).SequenceEqual(new byte[] { 97, 98, 99 }));
+        }));
+        test("runtime assembly fingerprint refuses empty files and missing location", () => InFixture((game, _, _) =>
+        {
+            string path = Path.Combine(game, "empty.dll");
+            File.WriteAllBytes(path, Array.Empty<byte>());
+            RejectEvidence(() => DiagnosticContract.FingerprintAssemblyFile(path));
+            RejectEvidence(() => DiagnosticContract.FingerprintAssemblyFile(""));
+            RejectEvidence(() => DiagnosticContract.FingerprintAssemblyFile(game));
+        }));
         test("matching synthetic diagnostic record never authorizes runtime", () => InFixture((game, _, catalog) =>
         {
             var result = RuntimeEvidence.Evaluate(Candidate(), InstallationProbe.Inspect(game, catalog), Evidence());

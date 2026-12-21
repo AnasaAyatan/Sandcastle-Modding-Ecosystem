@@ -48,3 +48,37 @@ jobs:
       - name: Exercise preparation path safety under Windows PowerShell
         shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-RuntimePreparationPaths.ps1
+
+  observed-loader-build:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.404'
+      - name: Compile and stage against exact observed BepInEx archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path (Get-Location) 'local/ci-observed-loader'
+          New-Item -ItemType Directory -Path $work | Out-Null
+          $zip = Join-Path $work 'BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.793+dbc82f0.zip'
+          $hash = '5B63D7D0E92A2448CCD13B738FF95FF1CC1026C6D718555D4DF8E6C824953AC4'
+          Invoke-WebRequest -Uri 'https://builds.bepinex.dev/projects/bepinex_be/793/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.793%2Bdbc82f0.zip' -OutFile $zip -TimeoutSec 120
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $hash) { throw 'Observed loader SHA-256 mismatch.' }
+          $refs = Join-Path $work 'loader-references'
+          Expand-Archive -LiteralPath $zip -DestinationPath $refs
+          dotnet build src/SCSE.BepInEx/SCSE.BepInEx.csproj -c Release --source https://api.nuget.org/v3/index.json "-p:BepInExRoot=$refs"
+          if ($LASTEXITCODE -ne 0) { throw 'Actual-loader diagnostic compilation failed.' }
+          Write-Host 'ACTUAL LOADER ADAPTER BUILD VERIFIED'
+          dotnet build src/SCMM.Cli/SCMM.Cli.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'CLI build failed.' }
+          $stage = Join-Path $work 'stage'
+          dotnet run --project src/SCMM.Cli -c Release --no-build -- stage-diagnostics "$zip" $hash src/SCSE.BepInEx/bin/Release/net6.0 "$stage"
+          if ($LASTEXITCODE -ne 0) { throw 'Actual-loader staging failed.' }
+          dotnet run --project src/SCMM.Cli -c Release --no-build -- inspect-stage "$stage"
+          if ($LASTEXITCODE -ne 0) { throw 'Actual-loader inspection failed.' }
+          dotnet run --project src/SCMM.Cli -c Release --no-build -- rehearse-stage "$stage"
+          if ($LASTEXITCODE -ne 0) { throw 'Actual-loader rehearsal failed.' }
+          Write-Host 'ACTUAL LOADER STAGE REHEARSAL VERIFIED (NO GAME)'
