@@ -189,6 +189,118 @@ internal static class Phase3Tests
             File.AppendAllText(Path.Combine(dir, "vault", "archives", a.Hash + ".zip"), "changed");
             Reject(() => v.Snapshot(Build));
         }));
+        test("legacy v1 vault reads unchanged, migrates only on a mutation and rolls back", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); v.Install(a.Path, a.Hash);
+            var path = Path.Combine(dir, "vault", "state.json");
+            var legacy = JsonSerializer.Serialize(new { schemaVersion = 1, revision = 1, installed = new[] { a.Hash }, enabled = new[] { a.Hash } });
+            File.WriteAllText(path, legacy);
+            var view = v.Inventory();
+            Check(view.ActiveProfile == "default" && view.Profiles.Single().EnabledCount == 1 && view.Packages.Single().Enabled);
+            Check(File.ReadAllText(path) == legacy);
+            v.CreateProfile("builder", true);
+            using var migrated = JsonDocument.Parse(File.ReadAllText(path));
+            Check(migrated.RootElement.GetProperty("schemaVersion").GetInt32() == 2);
+            Check(v.Inventory().Profiles.Count == 2);
+            Check(v.Rollback(Build).IsValid && v.Inventory().Profiles.Count == 1 && v.Inventory().Packages.Single().Enabled);
+        }));
+        test("empty and cloned profiles are independent", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); v.Install(a.Path, a.Hash); v.SetEnabled(a.Hash, true, Build);
+            v.CreateProfile("builder", true); v.CreateProfile("vanilla", false);
+            Check(v.Inventory().ActiveProfile == "default" && v.Inventory().Profiles.Count == 3);
+            v.SwitchProfile("builder", Build); v.SetEnabled(a.Hash, false, Build);
+            v.SwitchProfile("vanilla", Build); Check(v.Plan(Build).Order.Count == 0);
+            v.SwitchProfile("default", Build); Check(v.Inventory().Packages.Single().Enabled);
+            Check(v.Inventory().Profiles.Single(x => x.Name == "builder").EnabledCount == 0);
+        }));
+        test("switch rejects incompatible stored selections without changing active revision", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); v.Install(a.Path, a.Hash); v.SetEnabled(a.Hash, true, Build);
+            v.CreateProfile("builder", true); v.CreateProfile("vanilla", false); v.SwitchProfile("vanilla", Build);
+            var before = v.Inventory();
+            Reject(() => v.SwitchProfile("builder", "99999999"));
+            Check(v.Inventory().Revision == before.Revision && v.Inventory().ActiveProfile == "vanilla");
+        }));
+        test("profile names duplicates and protected deletion rejected", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); v.CreateProfile("builder", false);
+            foreach (var bad in new[] { "", "Bad", "../escape", "white space", new string('a', 49) })
+                Reject(() => v.CreateProfile(bad, false));
+            Reject(() => v.CreateProfile("builder", false));
+            Reject(() => v.DeleteProfile("default"));
+            v.SwitchProfile("builder", Build);
+            Reject(() => v.DeleteProfile("builder")); Reject(() => v.SwitchProfile("missing", Build));
+            Check(v.Inventory().Profiles.Count == 2);
+        }));
+        test("remove refuses packages pinned in inactive profiles", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); v.Install(a.Path, a.Hash); v.SetEnabled(a.Hash, true, Build);
+            v.CreateProfile("builder", true); v.SetEnabled(a.Hash, false, Build);
+            Reject(() => v.Uninstall(a.Hash));
+            v.DeleteProfile("builder"); v.Uninstall(a.Hash);
+            Check(v.Inventory().Packages.Count == 0);
+        }));
+        test("atomic version change affects only active profile and supports rollback", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var old = Zip(dir, "example.a"); var newer = Zip(dir, "example.a", version: "2.0.0");
+            v.Install(old.Path, old.Hash); v.Install(newer.Path, newer.Hash); v.SetEnabled(old.Hash, true, Build);
+            v.CreateProfile("builder", true); v.SwitchProfile("builder", Build);
+            var before = v.Inventory().Revision;
+            var plan = v.ReplaceVersion(old.Hash, newer.Hash, Build);
+            Check(plan.IsValid && v.Inventory().Revision == before + 1 && v.Inventory().Packages.Single(p => p.Enabled).Hash == newer.Hash);
+            v.Rollback(Build); Check(v.Inventory().Packages.Single(p => p.Enabled).Hash == old.Hash);
+            v.ReplaceVersion(old.Hash, newer.Hash, Build); v.SwitchProfile("default", Build);
+            Check(v.Inventory().Packages.Single(p => p.Enabled).Hash == old.Hash);
+            v.SwitchProfile("builder", Build); Check(v.Inventory().Packages.Single(p => p.Enabled).Hash == newer.Hash);
+        }));
+        test("version switch refuses a different mod or same version", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); var b = Zip(dir, "example.b");
+            var altered = Zip(dir, "example.a", extra: new[] { "payload/extra.txt" });
+            v.Install(a.Path, a.Hash); v.Install(b.Path, b.Hash); v.Install(altered.Path, altered.Hash); v.SetEnabled(a.Hash, true, Build);
+            var before = v.Inventory().Revision;
+            Reject(() => v.ReplaceVersion(a.Hash, b.Hash, Build));
+            Reject(() => v.ReplaceVersion(a.Hash, altered.Hash, Build));
+            Reject(() => v.ReplaceVersion(a.Hash, a.Hash, Build));
+            Check(v.Inventory().Revision == before);
+        }));
+        test("version switch rejects a replacement that breaks the load plan", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); var newer = Zip(dir, "example.a", version: "2.0.0", dependency: "example.missing");
+            v.Install(a.Path, a.Hash); v.Install(newer.Path, newer.Hash); v.SetEnabled(a.Hash, true, Build);
+            var before = v.Inventory().Revision;
+            Reject(() => v.ReplaceVersion(a.Hash, newer.Hash, Build));
+            Check(v.Inventory().Revision == before && v.Inventory().Packages.Single(p => p.Enabled).Hash == a.Hash);
+        }));
+        test("stale desktop revisions cannot mutate a different active profile", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); v.Install(a.Path, a.Hash);
+            var rev = v.Inventory().Revision; v.CreateProfile("builder", false); v.SwitchProfile("builder", Build);
+            Reject(() => v.SetEnabled(a.Hash, true, Build, rev)); Reject(() => v.Uninstall(a.Hash, rev));
+            Reject(() => v.CreateProfile("stale", false, rev));
+            Check(v.Inventory().ActiveProfile == "builder" && !v.Inventory().Packages.Single().Enabled);
+        }));
+        test("profile state rejects duplicate names and uninstalled references", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var path = Path.Combine(dir, "vault", "state.json");
+            void Write(object profiles) => File.WriteAllText(path, JsonSerializer.Serialize(new
+            { schemaVersion = 2, revision = 0, installed = Array.Empty<string>(), activeProfile = "default", profiles }));
+            Write(new[] { new { name = "default", enabled = Array.Empty<string>() }, new { name = "default", enabled = Array.Empty<string>() } });
+            Reject(() => v.Inventory());
+            Write(new[] { new { name = "default", enabled = new[] { new string('A', 64) } } });
+            Reject(() => v.Inventory());
+            Write(new[] { new { name = "other", enabled = Array.Empty<string>() } });
+            Reject(() => v.Inventory());
+        }));
+        test("profile count bounded and rollback restores deleted profile", () => Fixture(dir =>
+        {
+            var v = NewVault(dir);
+            for (int i = 1; i < 32; i++) v.CreateProfile("p" + i, false);
+            Reject(() => v.CreateProfile("overflow", false));
+            v.DeleteProfile("p1"); Check(v.Inventory().Profiles.Count == 31);
+            v.Rollback(Build); Check(v.Inventory().Profiles.Count == 32 && v.Inventory().Profiles.Any(p => p.Name == "p1"));
+        }));
         test("rollback without previous state rejected", () => Fixture(dir =>
         {
             var v = NewVault(dir); Reject(() => v.Rollback(Build)); Check(v.Inventory().Revision == 0);

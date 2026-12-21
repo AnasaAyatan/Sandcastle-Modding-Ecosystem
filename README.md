@@ -1,13 +1,13 @@
 # Sandcastle Modding Ecosystem (SCSE + SCMM)
 
-**Version 0.6.1 — Phase 6.1 automated desktop verification. Not an installable game mod.**
+**Version 0.7.0 — Phase 7 named offline profiles and version replacement. Not an installable game mod.**
 
 One independent project and one future mod distribution containing two coordinated components:
 
 * **SCSE** — Sandcastle-specific plugin/API and compatibility layer, intended to sit on an established Unity IL2CPP loader.
 * **SCMM** — integrated mod management, intended to share SCSE's compatibility policy, profile data and version.
 
-This source milestone implements a strict mod manifest reader, deterministic dependency and conflict planner, offline compatibility catalog/audit comparison, CLI, draft SDK contracts, trusted-instance lifecycle simulation, explicit mod profiles, a content-addressed offline ZIP package vault, signed compatibility catalog verification, rollback-resistant local caching, an explicit bounded HTTPS metadata downloader, and executable regression tests. Phase 5 adds a read-only current-installation probe and the source for a diagnostic-only BepInEx 6 IL2CPP adapter. No game hooks or mods are activated. The optional adapter has been compiled against a real loader locally, but remains pending isolated runtime validation. Phases 5.1–5.2 add local staging and a persistent synthetic deployment/rollback laboratory. Phase 6 adds a Windows standalone interface to the same offline services; game events, in-game UI, real-game deployment, save management and production update publishing remain future work. No proprietary game files are included.
+This source milestone implements a strict mod manifest reader, deterministic dependency and conflict planner, offline compatibility catalog/audit comparison, CLI, draft SDK contracts, trusted-instance lifecycle simulation, explicit mod profiles, a content-addressed offline ZIP package vault, signed compatibility catalog verification, rollback-resistant local caching, an explicit bounded HTTPS metadata downloader, and executable regression tests. Phase 5 adds a read-only current-installation probe and the source for a diagnostic-only BepInEx 6 IL2CPP adapter. No game hooks or mods are activated. The optional adapter has been compiled against a real loader locally, but remains pending isolated runtime validation. Phases 5.1–5.2 add local staging and a persistent synthetic deployment/rollback laboratory. Phases 6–7 add a Windows standalone interface with automated verification, named profiles, and explicit atomic version replacement; game events, in-game UI, real-game deployment, save management and production update publishing remain future work. No proprietary game files are included.
 
 ## Standalone SCMM preview
 

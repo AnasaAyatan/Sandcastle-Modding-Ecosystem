@@ -1,21 +1,45 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 using Sandcastle.Mods.Core;
 using Sandcastle.Mods.Sdk;
 
 namespace Sandcastle.Mods.Infrastructure;
 
+public sealed class VaultProfileState
+{
+    public string Name { get; set; } = "";
+    public string[] Enabled { get; set; } = Array.Empty<string>();
+}
+
 public sealed class VaultState
 {
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = 2;
     public long Revision { get; set; }
     public string[] Installed { get; set; } = Array.Empty<string>();
-    public string[] Enabled { get; set; } = Array.Empty<string>();
+    public string ActiveProfile { get; set; } = "default";
+    public VaultProfileState[] Profiles { get; set; } = new[] { new VaultProfileState { Name = "default" } };
+    [JsonIgnore]
+    public string[] Enabled => Profiles.Single(p => p.Name == ActiveProfile).Enabled;
     public bool RuntimeEnabled => false;
 }
 
+internal sealed class LegacyVaultState
+{
+    public LegacyVaultState() { }
+    public int SchemaVersion { get; set; }
+    public long Revision { get; set; }
+    public string[] Installed { get; set; } = Array.Empty<string>();
+    public string[] Enabled { get; set; } = Array.Empty<string>();
+}
+
 public sealed record VaultPackage(string Hash, string Id, string Version, bool Enabled);
-public sealed record VaultInventory(long Revision, IReadOnlyList<VaultPackage> Packages, bool RuntimeEnabled = false);
+public sealed record VaultProfile(string Name, int EnabledCount, bool Active);
+public sealed record VaultInventory(long Revision, IReadOnlyList<VaultPackage> Packages, bool RuntimeEnabled = false)
+{
+    public string ActiveProfile { get; init; } = "default";
+    public IReadOnlyList<VaultProfile> Profiles { get; init; } = Array.Empty<VaultProfile>();
+}
 public sealed record VaultSnapshot(VaultInventory Inventory, LoadPlan? Plan)
 {
     public bool RuntimeEnabled => false;
@@ -34,6 +58,9 @@ public sealed class PackageVault
     private readonly string _state;
     private readonly string _previous;
     private const int MaxPackages = 1000;
+    private const int MaxProfiles = 32;
+    private const int MaxStateBytes = 4 * 1024 * 1024;
+    private static readonly Regex ProfileName = new(@"\A[a-z0-9][a-z0-9._-]{0,47}\z", RegexOptions.CultureInvariant);
     private static readonly JsonSerializerOptions StateJson = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -124,31 +151,78 @@ public sealed class PackageVault
         return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
+    private static void Fields(JsonElement obj, params string[] names)
+    {
+        if (obj.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Expected vault object.");
+        var fields = new HashSet<string>(names, StringComparer.Ordinal);
+        foreach (var property in obj.EnumerateObject())
+            if (!fields.Remove(property.Name)) throw new InvalidDataException("Unexpected vault state field.");
+        if (fields.Count != 0) throw new InvalidDataException("Missing vault state field.");
+    }
+
+    private static string ValidateName(string? name)
+    {
+        if (name is null || !ProfileName.IsMatch(name))
+            throw new InvalidDataException("Profile name must be 1–48 lowercase letters, numbers, dots, underscores or hyphens, beginning with a letter or number.");
+        return name;
+    }
+
     private static VaultState ReadState(string path)
     {
         RequireRegular(path);
-        if (new FileInfo(path).Length > 256 * 1024) throw new InvalidDataException("Vault state too large.");
-        var json = File.ReadAllText(path);
+        var json = CatalogCache.ReadBounded(path, MaxStateBytes);
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
-        ManifestReader.RejectDuplicateProperties(document.RootElement);
-        if (document.RootElement.ValueKind != JsonValueKind.Object || document.RootElement.EnumerateObject().Count() != 4)
-            throw new InvalidDataException("Unexpected vault state fields.");
-        foreach (var field in new[] { "schemaVersion", "revision", "installed", "enabled" })
-            if (!document.RootElement.TryGetProperty(field, out _)) throw new InvalidDataException("Missing vault state field.");
-        var state = JsonSerializer.Deserialize<VaultState>(json, StateJson)
-            ?? throw new InvalidDataException("Missing vault state.");
-        if (state.SchemaVersion != 1 || state.Revision < 0 || state.Installed is null || state.Enabled is null ||
-            state.Installed.Length > MaxPackages || state.Enabled.Length > MaxPackages)
+        var root = document.RootElement;
+        ManifestReader.RejectDuplicateProperties(root);
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var schema) ||
+            schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var version))
+            throw new InvalidDataException("Missing or invalid vault schema.");
+        VaultState state;
+        if (version == 1)
+        {
+            Fields(root, "schemaVersion", "revision", "installed", "enabled");
+            var legacy = JsonSerializer.Deserialize<LegacyVaultState>(json, StateJson)
+                ?? throw new InvalidDataException("Missing legacy vault state.");
+            // In-memory migration only; reading a legacy vault never rewrites its state.
+            state = new VaultState { Revision = legacy.Revision, Installed = legacy.Installed,
+                Profiles = new[] { new VaultProfileState { Name = "default", Enabled = legacy.Enabled } } };
+        }
+        else if (version == 2)
+        {
+            Fields(root, "schemaVersion", "revision", "installed", "activeProfile", "profiles");
+            var profiles = root.GetProperty("profiles");
+            if (profiles.ValueKind != JsonValueKind.Array || profiles.GetArrayLength() > MaxProfiles)
+                throw new InvalidDataException("Invalid profile array.");
+            foreach (var profile in profiles.EnumerateArray()) Fields(profile, "name", "enabled");
+            state = JsonSerializer.Deserialize<VaultState>(json, StateJson)
+                ?? throw new InvalidDataException("Missing vault state.");
+        }
+        else throw new InvalidDataException("Unsupported vault state schema.");
+        ValidateState(state);
+        return state;
+    }
+
+    private static void ValidateState(VaultState state)
+    {
+        if (state.SchemaVersion != 2 || state.Revision < 0 || state.Installed is null ||
+            state.Installed.Length > MaxPackages || state.Profiles is null || state.Profiles.Length is < 1 or > MaxProfiles)
             throw new InvalidDataException("Invalid vault state.");
         var installed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var hash in state.Installed)
             if (PackageInspector.NormalizeHash(hash) != hash || !installed.Add(hash))
                 throw new InvalidDataException("Invalid or duplicate installed digest.");
-        var enabled = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var hash in state.Enabled)
-            if (!installed.Contains(hash) || !enabled.Add(hash))
-                throw new InvalidDataException("Enabled digest missing or duplicated.");
-        return state;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var profile in state.Profiles)
+        {
+            if (profile is null || !names.Add(ValidateName(profile.Name)) || profile.Enabled is null || profile.Enabled.Length > MaxPackages)
+                throw new InvalidDataException("Invalid or duplicate profile.");
+            var selected = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var hash in profile.Enabled)
+                if (hash is null || !installed.Contains(hash) || !selected.Add(hash))
+                    throw new InvalidDataException("Profile digest missing or duplicated.");
+        }
+        if (!names.Contains("default") || !names.Contains(ValidateName(state.ActiveProfile)))
+            throw new InvalidDataException("Missing default or active profile.");
     }
 
     private void WriteNew(string path, string contents)
@@ -167,15 +241,21 @@ public sealed class PackageVault
         return PackageInspector.Inspect(path, hash);
     }
 
-    private void Commit(VaultState current, string[] installed, string[] enabled)
+    private void Commit(VaultState current, string[] installed, string[] enabled) =>
+        CommitProfiles(current, installed, current.ActiveProfile, current.Profiles.Select(p => p.Name == current.ActiveProfile
+            ? new VaultProfileState { Name = p.Name, Enabled = enabled } : p).ToArray());
+
+    private void CommitProfiles(VaultState current, string[] installed, string active, VaultProfileState[] profiles)
     {
-        if (installed.Length > MaxPackages || enabled.Length > MaxPackages)
-            throw new InvalidDataException("Vault package limit exceeded.");
-        var next = new VaultState { Revision = checked(current.Revision + 1), Installed = installed, Enabled = enabled };
+        var next = new VaultState { Revision = checked(current.Revision + 1), Installed = installed,
+            ActiveProfile = active, Profiles = profiles };
+        ValidateState(next);
+        var json = JsonSerializer.Serialize(next, StateJson);
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > MaxStateBytes) throw new InvalidDataException("Vault state too large.");
         var temp = Path.Combine(_root, ".state-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            WriteNew(temp, JsonSerializer.Serialize(next, StateJson));
+            WriteNew(temp, json);
             if (File.Exists(_previous)) RequireRegular(_previous);
             File.Replace(temp, _state, _previous, ignoreMetadataErrors: false);
         }
@@ -206,14 +286,20 @@ public sealed class PackageVault
             var p = ReadPackage(hash);
             return new VaultPackage(hash, p.Manifest.Id, p.Manifest.Version, enabled.Contains(hash));
         }).ToArray();
-        return new VaultInventory(current.Revision, packages);
+        return new VaultInventory(current.Revision, packages)
+        {
+            ActiveProfile = current.ActiveProfile,
+            Profiles = current.Profiles.OrderBy(p => p.Name, StringComparer.Ordinal)
+                .Select(p => new VaultProfile(p.Name, p.Enabled.Length, p.Name == current.ActiveProfile)).ToArray()
+        };
     }
 
-    public PackageInfo Install(string source, string expectedHash)
+    public PackageInfo Install(string source, string expectedHash, long? expectedRevision = null)
     {
         var hash = PackageInspector.NormalizeHash(expectedHash);
         using var guard = Lock();
         var current = ReadState(_state);
+        RequireRevision(current, expectedRevision);
         if (!current.Installed.Contains(hash, StringComparer.Ordinal) && current.Installed.Length >= MaxPackages)
             throw new InvalidDataException("Vault package limit exceeded.");
         var stage = Path.Combine(_archives, ".stage-" + Guid.NewGuid().ToString("N") + ".tmp");
@@ -251,16 +337,23 @@ public sealed class PackageVault
         return DependencyPlanner.Plan(hashes.Select(h => ReadPackage(h).Manifest), build, SdkInfo.ApiVersion);
     }
 
+    private static void RequireRevision(VaultState state, long? expectedRevision)
+    {
+        if (expectedRevision.HasValue && state.Revision != expectedRevision.Value)
+            throw new InvalidDataException("Vault changed since it was displayed. Refresh before modifying the selection.");
+    }
+
     private static void RequireValid(LoadPlan plan)
     {
         if (!plan.IsValid) throw new InvalidDataException("Profile change rejected: " + string.Join("; ", plan.Errors));
     }
 
-    public LoadPlan SetEnabled(string digest, bool enabled, string build)
+    public LoadPlan SetEnabled(string digest, bool enabled, string build, long? expectedRevision = null)
     {
         var hash = PackageInspector.NormalizeHash(digest);
         using var guard = Lock();
         var current = ReadState(_state);
+        RequireRevision(current, expectedRevision);
         if (!current.Installed.Contains(hash, StringComparer.Ordinal))
             throw new InvalidDataException("Package is not installed.");
         var selected = current.Enabled.ToHashSet(StringComparer.Ordinal);
@@ -272,20 +365,85 @@ public sealed class PackageVault
         return plan;
     }
 
-    public void DisableAll()
+    public void CreateProfile(string name, bool cloneActive, long? expectedRevision = null)
+    {
+        name = ValidateName(name);
+        using var guard = Lock();
+        var current = ReadState(_state);
+        RequireRevision(current, expectedRevision);
+        if (current.Profiles.Any(p => p.Name == name)) throw new InvalidDataException("Profile already exists.");
+        if (current.Profiles.Length >= MaxProfiles) throw new InvalidDataException("Profile limit exceeded.");
+        var selected = cloneActive ? current.Enabled.ToArray() : Array.Empty<string>();
+        CommitProfiles(current, current.Installed, current.ActiveProfile,
+            current.Profiles.Append(new VaultProfileState { Name = name, Enabled = selected }).ToArray());
+    }
+
+    public LoadPlan SwitchProfile(string name, string build, long? expectedRevision = null)
+    {
+        name = ValidateName(name);
+        using var guard = Lock();
+        var current = ReadState(_state);
+        RequireRevision(current, expectedRevision);
+        var target = current.Profiles.SingleOrDefault(p => p.Name == name)
+            ?? throw new InvalidDataException("Profile not found.");
+        var plan = ValidateSelection(target.Enabled, build);
+        RequireValid(plan);
+        if (current.ActiveProfile != name) CommitProfiles(current, current.Installed, name, current.Profiles);
+        return plan;
+    }
+
+    public void DeleteProfile(string name, long? expectedRevision = null)
+    {
+        name = ValidateName(name);
+        using var guard = Lock();
+        var current = ReadState(_state);
+        RequireRevision(current, expectedRevision);
+        if (name == "default" || name == current.ActiveProfile)
+            throw new InvalidDataException("Cannot delete the default or active profile.");
+        if (!current.Profiles.Any(p => p.Name == name)) throw new InvalidDataException("Profile not found.");
+        CommitProfiles(current, current.Installed, current.ActiveProfile,
+            current.Profiles.Where(p => p.Name != name).ToArray());
+    }
+
+    /// <summary>Atomically replace one enabled package with an explicitly installed different version
+    /// of the same mod in the active profile. Other profiles retain their selected digests.</summary>
+    public LoadPlan ReplaceVersion(string oldDigest, string newDigest, string build, long? expectedRevision = null)
+    {
+        var oldHash = PackageInspector.NormalizeHash(oldDigest);
+        var newHash = PackageInspector.NormalizeHash(newDigest);
+        using var guard = Lock();
+        var current = ReadState(_state);
+        RequireRevision(current, expectedRevision);
+        if (oldHash == newHash || !current.Enabled.Contains(oldHash, StringComparer.Ordinal) ||
+            current.Enabled.Contains(newHash, StringComparer.Ordinal) || !current.Installed.Contains(newHash, StringComparer.Ordinal))
+            throw new InvalidDataException("Choose an enabled source and a different installed, disabled replacement.");
+        var oldPackage = ReadPackage(oldHash).Manifest;
+        var newPackage = ReadPackage(newHash).Manifest;
+        if (oldPackage.Id != newPackage.Id || oldPackage.Version == newPackage.Version)
+            throw new InvalidDataException("Replacement must be a different version of the same mod.");
+        var next = current.Enabled.Select(h => h == oldHash ? newHash : h).OrderBy(h => h, StringComparer.Ordinal).ToArray();
+        var plan = ValidateSelection(next, build);
+        RequireValid(plan);
+        Commit(current, current.Installed, next);
+        return plan;
+    }
+
+    public void DisableAll(long? expectedRevision = null)
     {
         using var guard = Lock();
         var current = ReadState(_state);
+        RequireRevision(current, expectedRevision);
         if (current.Enabled.Length != 0) Commit(current, current.Installed, Array.Empty<string>());
     }
 
-    public void Uninstall(string digest)
+    public void Uninstall(string digest, long? expectedRevision = null)
     {
         var hash = PackageInspector.NormalizeHash(digest);
         using var guard = Lock();
         var current = ReadState(_state);
-        if (current.Enabled.Contains(hash, StringComparer.Ordinal))
-            throw new InvalidDataException("Disable package before uninstalling.");
+        RequireRevision(current, expectedRevision);
+        if (current.Profiles.Any(p => p.Enabled.Contains(hash, StringComparer.Ordinal)))
+            throw new InvalidDataException("Disable package in every profile before uninstalling.");
         if (current.Installed.Contains(hash, StringComparer.Ordinal))
             Commit(current, current.Installed.Where(x => x != hash).ToArray(), current.Enabled);
         // No archive deletion. Removed content is retained for rollback.
@@ -297,16 +455,17 @@ public sealed class PackageVault
         return ValidateSelection(ReadState(_state).Enabled, build);
     }
 
-    public LoadPlan Rollback(string build)
+    public LoadPlan Rollback(string build, long? expectedRevision = null)
     {
         using var guard = Lock();
         var current = ReadState(_state);
+        RequireRevision(current, expectedRevision);
         if (!File.Exists(_previous)) throw new InvalidDataException("No previous successful state.");
         var prior = ReadState(_previous);
         foreach (var hash in prior.Installed) ReadPackage(hash);
         var plan = ValidateSelection(prior.Enabled, build);
         RequireValid(plan);
-        Commit(current, prior.Installed, prior.Enabled);
+        CommitProfiles(current, prior.Installed, prior.ActiveProfile, prior.Profiles);
         return plan;
     }
 }

@@ -1,4 +1,4 @@
-# SCMM standalone Windows development preview — v0.6.1
+# SCMM standalone Windows development preview — v0.7.0
 
 SCMM.Desktop is an original WinForms application targeting .NET 10 on Windows.
 It calls the same offline package, compatibility and recovery services as the
@@ -14,7 +14,7 @@ dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build 
 dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build
 ```
 
-Self-test constructs the window without displaying it and checks the three
+Self-test constructs the window without displaying it and checks the four
 tabs, bundled baseline and initial empty state. It does not test appearance,
 interactive events or screen scaling. Phase 6.1 additionally supplies a
 scripted WinForms event suite. Run:
@@ -23,7 +23,7 @@ scripted WinForms event suite. Run:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-Desktop.ps1
 ```
 
-This starts the actual window and drives 21 checks in the WinForms message
+This starts the actual window and drives 32 checks in the WinForms message
 loop with programmatic button clicks, using scripted answers in place of native
 dialogs and real backend services. It creates only a fresh GUID-named
 temporary workspace with a fictional Steam installation, an original fixture
@@ -64,6 +64,30 @@ These operations do not install, remove or enable a mod in Sandcastle.
 The input digest is not proof of publisher authenticity; use a trusted
 independent digest and source. Import is local only.
 
+## Profiles and versions
+
+Select the Profiles & versions tab. Enter a unique lowercase name, choose
+Create empty or Clone active, then choose the desired profile and Switch profile.
+A profile switch is validated for the planning build ID on the Mod library tab.
+Only the active profile is edited by Enable, Disable and Disable all.
+An inactive non-default profile can be deleted after confirmation. A package
+pinned by any profile cannot be removed from the vault.
+
+Import another version of the same mod into the library with its trusted digest.
+In Profiles & versions choose the enabled source and installed disabled
+replacement, then Switch version. The complete dependency plan must remain
+valid before a single state commit is made. Other profiles retain their
+selected versions. No remote download or mod execution occurs. Revision checks
+prevent stale desktop actions from silently editing a different active profile.
+
+Existing schema 1 vaults open as a default profile in memory without rewriting
+the state; the first mutation commits schema 2 and retains the previous state.
+Older managers cannot read schema 2. Back up an existing vault before using
+the new manager if you need to downgrade. Rollback restores the entire prior
+vault revision (all profiles and active selection) into schema 2 rather than
+downgrading the state file format. Profile switches validate selected mods,
+not an in-game runtime or save compatibility guarantee.
+
 ## Recovery lab
 
 Choose the Phase 5.2 synthetic deployment lab directory; Inspect journal
@@ -75,9 +99,8 @@ are read or modified by recovery. It is not a real-game uninstall feature.
 ## Deliberate limitations
 
 No game launch, third-party code execution, runtime enablement, live game
-hooks, mod updates, Nexus integration, multiple editable profiles,
-game-save management or in-game UI in this preview. The package vault is
-one offline selection with one previous revision, not a full backup system.
+hooks, automatic online mod downloads or updates, Nexus integration, per-mod settings,
+game-save management or in-game UI in this preview. The package vault stores named offline selections with one previous whole-vault revision, not a full backup system.
 Desktop UI usability, accessibility and scaling require manual review.
 The original SDK and eventual mod remain one unified version and distribution;
 no release is being published at this milestone.
