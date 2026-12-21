@@ -53,3 +53,27 @@ recovery and need individual review. Private session integrity and no
 concurrent Steam/game writes are assumptions, not enforced OS security
 boundaries. Steam verification may be needed if originals differ. Do not
 enable Cloud until original game state and local saves have been reviewed.
+
+## Observed results and upstream candidate investigation (2026-12-21)
+
+On Steam build 27471280 (Unity 6000.4.10f1, Windows x64, IL2CPP metadata
+v39), two real installation/recovery trials of official BepInEx
+6.0.0-be.793 succeeded in restoring the complete original game inventory.
+The second trial completed interop generation but failed before plugins
+loaded: chainloader setup reported FileNotFoundException for
+UnityEngine.CoreModule. Neither trial established runtime support.
+The first trial's save inventory comparison found changes to Unity log
+files only. No diagnostic plugin or third-party mod was installed.
+
+Upstream Il2CppInterop [PR 266](https://github.com/BepInEx/Il2CppInterop/pull/266)
+documents a matching symptom on Unity 6.4+, caused in that reproduction
+by duplicate generated types, and was merged as 455c42a. This is a
+credible hypothesis, not yet a direct diagnosis of Sandcastle's generated
+metadata. The official build 793 project pins Il2CppInterop 1.5.3.
+Official [BepInBuilds](https://builds.bepinex.dev/projects/bepinex_be)
+build 794 (54792c7) updates Il2CppInterop to CI.1191 and Cpp2IL to CI.1772.
+Prefer a new official candidate trial over modifying generated DLLs.
+The new CI observation job only downloads and hashes build 794; this
+does not enable the candidate or authorize deployment. Require a
+matching independently observed hash, reviewed candidate pin, actual
+loader compilation and rehearsal before any further live test.
