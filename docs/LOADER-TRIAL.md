@@ -77,3 +77,15 @@ The new CI observation job only downloads and hashes build 794; this
 does not enable the candidate or authorize deployment. Require a
 matching independently observed hash, reviewed candidate pin, actual
 loader compilation and rehearsal before any further live test.
+
+
+Build 794 was independently downloaded on the developer PC and Windows CI.
+Both observations matched exactly: 40,460,870 bytes and SHA-256
+`0DB23E255F957D8C8E1EB5FA4C3A02487B14B9440EB2864ABF30E9EC76CA1F60`.
+It supersedes 793 as the reviewed **test candidate**, not as proven runtime
+support. The compiled `loader-candidate` descriptor now supplies the
+archive name, URL, byte count and digest to both preparation and CI.
+A fresh preparation and adapter compilation are required; do not reuse
+an old 793 stage for installation. Recovery still accepts an intact
+already-recorded 793 journal and stage. The product version remains
+0.10.0 while the actual runtime remains unverified.

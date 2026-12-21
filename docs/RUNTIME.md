@@ -64,19 +64,19 @@ future work.
 
 ## Optional local compilation (NOT installation)
 
-Do not extract BepInEx into Steam yet. Obtain the official candidate archive
-`BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.793+dbc82f0.zip` from BepInBuilds.
-Keep it in the ignored local/ folder. We do not yet have a publisher-provided
-checksum pinned in this project; recording a local SHA-256 makes subsequent
-comparisons reproducible, not proof of authenticity.
+Do not extract BepInEx into Steam yet. The reviewed candidate is reported by
+the CLI; build 793 is historical and build 794 is the current observed
+candidate. Keep the archive in the ignored local/ folder. A locally and
+independently observed checksum is reproducible, not publisher attestation.
 
 ```powershell
-$zip = Read-Host "Full path to the official build 793 ZIP"
-Get-FileHash -LiteralPath $zip -Algorithm SHA256
-$loaderRoot = Join-Path (Get-Location) "local/bepinex-be793-$([guid]::NewGuid())"
-Expand-Archive -LiteralPath $zip -DestinationPath $loaderRoot
-dotnet build src/SCSE.BepInEx/SCSE.BepInEx.csproj -c Release --source https://api.nuget.org/v3/index.json "-p:BepInExRoot=$loaderRoot"
+dotnet build src/SCMM.Cli/SCMM.Cli.csproj -c Release
+dotnet run --project src/SCMM.Cli -c Release --no-build -- loader-candidate
 ```
+
+Use the [runtime preparation script](RUNTIME-PREPARATION.md) to verify that
+descriptor, compile against the matching loader, and stage only in local/.
+Do not manually mix files from different BepInEx versions.
 
 The .NET 10 SDK may restore Microsoft's .NET 6 targeting packs from the explicit
 NuGet source if missing. No game files copied, no executable started, no mod

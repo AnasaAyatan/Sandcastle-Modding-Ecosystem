@@ -37,11 +37,11 @@ public static class RuntimeLoaderTrial
         finally { foreach (var p in processes) p.Dispose(); }
     }
 
-    private static DeploymentStage ObservedStage(string stage)
+    private static DeploymentStage ObservedStage(string stage, bool recoveryOnly = false)
     {
         var candidate = DiagnosticStage.Inspect(stage);
         if (candidate.ProductVersion != SdkInfo.ProductVersion ||
-            candidate.LoaderSha256 != DiagnosticContract.ObservedLoaderSha256)
+            !DiagnosticContract.IsTrialLoader(candidate.LoaderSha256, recoveryOnly))
             throw new InvalidDataException("Expected current observed BepInEx candidate.");
         return candidate;
     }
@@ -206,7 +206,7 @@ public static class RuntimeLoaderTrial
             Digest(journal.Inventory) != journal.InventoryDigest || Digest(journal.Catalog) != journal.CatalogDigest)
             throw new InvalidDataException("Trial baseline or stage manifest changed.");
         VerifyRoots(journal.Roots);
-        if (!Roots(ObservedStage(journal.Stage)).SequenceEqual(journal.Roots))
+        if (!Roots(ObservedStage(journal.Stage, recoveryOnly: true)).SequenceEqual(journal.Roots))
             throw new InvalidDataException("Trial roots differ from original stage.");
     }
 

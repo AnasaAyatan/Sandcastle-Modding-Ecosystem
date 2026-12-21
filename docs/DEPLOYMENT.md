@@ -1,14 +1,14 @@
 # Phase 5.2: diagnostic deployment laboratory
 
-The first real BepInEx/SCSE compilation and current-file probe succeeded for
-the observed Sandcastle build 27471280. There has not been a game launch
-with BepInEx or SCSE. The independently observed BepInEx archive SHA-256
-from two local downloads is:
+Historical Phase 5.2: the first real BepInEx/SCSE compilation and current-file
+probe succeeded for the observed Sandcastle build 27471280. The historical
+build 793 archive digest was:
 
 5B63D7D0E92A2448CCD13B738FF95FF1CC1026C6D718555D4DF8E6C824953AC4
 
 This is a local observation, not a publisher-signed digest or proof of
-authenticity. The official build listing was identified in Phase 5; no
+authenticity. Current preparation uses the CLI descriptor; 793 is now retired
+for new trials (see [loader trial](LOADER-TRIAL.md)). The official build listing was identified in Phase 5; no
 third-party archive or proprietary game data is committed to source control.
 
 ## Local stage only
@@ -32,7 +32,8 @@ stage may leave an incomplete local folder; never reuse it. Inspect
 accepts the reviewed 0.5.1, 0.5.2, 0.6.0, 0.6.1, 0.7.0, 0.8.0, 0.9.0 and 0.10.0 stage metadata versions for offline inspection only.
 
 ```powershell
-$hash = "5B63D7D0E92A2448CCD13B738FF95FF1CC1026C6D718555D4DF8E6C824953AC4"
+$candidate = (dotnet run --project src/SCMM.Cli -c Release --no-build -- loader-candidate | Out-String | ConvertFrom-Json)
+$hash = $candidate.Sha256
 $zip = Read-Host "Path to the previously downloaded official archive"
 $stage = "local/stage-$([guid]::NewGuid())"
 dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- stage-diagnostics "$zip" $hash src/SCSE.BepInEx/bin/Release/net6.0 "$stage"

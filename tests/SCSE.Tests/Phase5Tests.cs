@@ -129,6 +129,16 @@ internal static class Phase5Tests
                 File.Delete(Path.Combine(game, "unknown.txt")); // synthetic fixture only
                 Check(RuntimeLoaderTrial.Recover(session).Unchanged);
             }));
+        test("reviewed loader descriptor selects 794 and retires 793 for new trials", () =>
+        {
+            Check(DiagnosticContract.ObservedLoaderBuild == 794);
+            Check(DiagnosticContract.ObservedLoaderArchive.Contains("be.794+54792c7"));
+            Check(DiagnosticContract.ObservedLoaderBytes == 40460870);
+            Check(DiagnosticContract.IsTrialLoader(DiagnosticContract.ObservedLoaderSha256));
+            Check(!DiagnosticContract.IsTrialLoader(DiagnosticContract.RetiredLoader793Sha256));
+            Check(DiagnosticContract.IsTrialLoader(DiagnosticContract.RetiredLoader793Sha256, recoveryOnly: true));
+            Check(!DiagnosticContract.IsTrialLoader(new string('A', 64), recoveryOnly: true));
+        });
         test("runtime assembly fingerprint uses compatible streaming SHA256 and preserves file", () => InFixture((game, _, _) =>
         {
             string path = Path.Combine(game, "test-assembly.dll");

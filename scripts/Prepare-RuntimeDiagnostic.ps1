@@ -9,8 +9,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$hash = '5B63D7D0E92A2448CCD13B738FF95FF1CC1026C6D718555D4DF8E6C824953AC4'
-$url = 'https://builds.bepinex.dev/projects/bepinex_be/793/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.793%2Bdbc82f0.zip'
 function Check-Closed {
     if (Get-Process Sandcastle -ErrorAction SilentlyContinue) { throw 'Close Sandcastle first.' }
 }
@@ -41,13 +39,21 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'CLI build failed.' }
     $catalog = Join-Path $root 'compatibility/builds.json'
     Invoke-Cli @('probe-installation', $GameDirectory, $catalog)
-    $zip = Join-Path $work 'BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.793+dbc82f0.zip'
+    $candidate = (Invoke-Cli @('loader-candidate') | Out-String | ConvertFrom-Json)
+    $hash = $candidate.Sha256
+    $url = $candidate.Url
+    if ($candidate.Archive -notmatch '^BepInEx-Unity\.IL2CPP-win-x64-6\.0\.0-be\.[0-9]+\+[a-f0-9]{7}\.zip$' -or
+        $hash -notmatch '^[A-F0-9]{64}$' -or
+        $url -cne "https://builds.bepinex.dev/projects/bepinex_be/$($candidate.Build)/$($candidate.Archive.Replace('+', '%2B'))") {
+        throw 'Unexpected reviewed loader descriptor.'
+    }
+    $zip = Join-Path $work $candidate.Archive
     if ($DownloadLoader) {
         Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
     } else {
         Copy-Item -LiteralPath $LoaderZip -Destination $zip
     }
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $hash) { throw 'Observed loader SHA-256 mismatch; do not extract.' }
+    if ((Get-Item -LiteralPath $zip).Length -ne $candidate.Bytes -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $hash) { throw 'Observed loader SHA-256 mismatch; do not extract.' }
     $refs = Join-Path $work 'loader-references'
     Expand-Archive -LiteralPath $zip -DestinationPath $refs
     & dotnet build src/SCSE.BepInEx/SCSE.BepInEx.csproj -c Release --source https://api.nuget.org/v3/index.json "-p:BepInExRoot=$refs"
@@ -62,6 +68,7 @@ try {
     Invoke-Cli @('lab-install', $lab, $stage, 'diagnostic')
     Invoke-Cli @('lab-recover', $lab)
     Invoke-Cli @('lab-status', $lab)
+    Invoke-Cli @('trial-rehearse-loader', $stage)
     $baseline = Join-Path $work 'installation-inventory.json'
     Check-Closed
     Invoke-Cli @('runtime-inventory-capture', $GameDirectory, $catalog, $stage, $baseline)

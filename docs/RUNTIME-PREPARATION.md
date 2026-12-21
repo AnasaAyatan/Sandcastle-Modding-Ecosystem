@@ -11,8 +11,11 @@ SCSE and may generate files or fail before this entrypoint.
 ## Prepare on Windows
 
 Close Sandcastle, finish Steam Cloud transfers, ensure Steam is not updating
-the game, and keep the game closed. Use the official observed BepInEx 793
-archive. The pinned digest is independently observed, not publisher-signed.
+the game, and keep the game closed. Use the current reviewed official BepInEx archive reported by the CLI
+(794 as of the December 21 trial investigation). The pinned size and digest
+were independently observed on the developer PC and GitHub CI, not signed
+by the publisher. The script obtains this single reviewed descriptor using
+`loader-candidate`; earlier build 793 is retired for new live trials.
 The script writes only inside an ignored local/ preparation directory and,
 if explicitly requested, to a new copy in a separate backup parent.
 

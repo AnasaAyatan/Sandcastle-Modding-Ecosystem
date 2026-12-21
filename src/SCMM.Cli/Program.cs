@@ -201,6 +201,15 @@ try
             Console.WriteLine(JsonSerializer.Serialize(diff, new JsonSerializerOptions { WriteIndented = true }));
             return diff.Unchanged ? 0 : 2;
         }
+        case ["loader-candidate"]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { Build = DiagnosticContract.ObservedLoaderBuild,
+                Archive = DiagnosticContract.ObservedLoaderArchive, Url = DiagnosticContract.ObservedLoaderUrl,
+                Bytes = DiagnosticContract.ObservedLoaderBytes, Sha256 = DiagnosticContract.ObservedLoaderSha256,
+                RuntimeEnabled = false, InstallAuthorized = false },
+                new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
         case ["runtime-inventory-capture", var game, var catalog, var stage, var destination]:
         {
             var m = RuntimeInventory.Capture(game, catalog, stage, destination);
@@ -353,6 +362,7 @@ try
             Console.WriteLine("trial-install-loader <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-loader-only");
             Console.WriteLine("trial-rehearse-loader <stage>");
             Console.WriteLine("trial-recover <session>");
+            Console.WriteLine("loader-candidate");
             Console.WriteLine("runtime-inventory-capture <steam-game-directory> <catalog-json> <stage> <new-inventory-json>");
             Console.WriteLine("runtime-inventory-compare <steam-game-directory> <catalog-json> <inventory-json>");
             Console.WriteLine("verify-runtime-evidence <stage-directory> <steam-game-directory> <observation-catalog-json> <single-launch-log>");
