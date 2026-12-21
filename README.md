@@ -1,6 +1,6 @@
 # Sandcastle Modding Ecosystem (SCSE + SCMM)
 
-**Version 0.5.0 — Phase 5 diagnostic development prototype. Not an installable game mod.**
+**Version 0.5.1 — Phase 5.1 deployment-rehearsal prototype. Not an installable game mod.**
 
 One independent project and one future mod distribution containing two coordinated components:
 
@@ -52,6 +52,8 @@ Use Steam's Browse local files option to identify the folder, close Sandcastle, 
 $gameDir = Read-Host "Full path to the Sandcastle game folder"
 dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- probe-installation "$gameDir" compatibility/builds.json
 ```
+
+Local deployment staging and synthetic rollback are described in [deployment rehearsal](docs/DEPLOYMENT.md). No actual installer is provided.
 
 See [runtime diagnostic and local dependency build](docs/RUNTIME.md), [offline package vault](docs/PACKAGES.md), [compatibility and update policy](docs/COMPATIBILITY.md), [release policy](docs/RELEASE.md), [manifest format](docs/MANIFEST.md), and [draft SDK and profiles](docs/SDK.md).
 
