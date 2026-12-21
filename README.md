@@ -1,6 +1,6 @@
 # Sandcastle Modding Ecosystem (SCSE + SCMM)
 
-**Version 0.6.0 — Phase 6 standalone SCMM development preview. Not an installable game mod.**
+**Version 0.6.1 — Phase 6.1 automated desktop verification. Not an installable game mod.**
 
 One independent project and one future mod distribution containing two coordinated components:
 
@@ -15,6 +15,8 @@ This source milestone implements a strict mod manifest reader, deterministic dep
 dotnet build src/SCMM.Desktop/SCMM.Desktop.csproj -c Release
 dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build
 ```
+
+Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Verify-Development.ps1` for the complete offline development checks, including the desktop graphical event suite. Add `-GameDirectory "C:\path\to\Sandcastle"` to also perform the read-only observed-build probe.
 
 See [desktop preview](docs/DESKTOP.md) for the local verification walkthrough.
 This desktop app writes only to explicitly chosen offline vaults or synthetic labs.

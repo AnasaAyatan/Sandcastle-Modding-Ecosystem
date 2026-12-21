@@ -29,3 +29,7 @@ jobs:
         run: |
           dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build -- --self-test
           if ($LASTEXITCODE -ne 0) { throw "Desktop initial-state smoke check failed." }
+      - name: Exercise WinForms button workflow
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./scripts/Test-Desktop.ps1 -SkipBuild
