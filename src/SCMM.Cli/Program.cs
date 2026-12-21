@@ -1,3 +1,4 @@
+using Sandcastle.Mods.Runtime;
 using System.Security.Cryptography;
 using System.Globalization;
 using System.Text.Json;
@@ -21,6 +22,13 @@ static void PrintCatalog(CatalogDocument catalog) => Console.WriteLine(JsonSeria
     catalog.Sequence, catalog.IssuedAtUtc, catalog.ExpiresAtUtc, catalog.PayloadSha256,
     catalog.BuildCount, catalog.RuntimeStatus, runtimeEnabled = false
 }, new JsonSerializerOptions { WriteIndented = true }));
+
+static int PrintProbe(string path, string catalogJson)
+{
+    var result = InstallationProbe.Inspect(path, RuntimeCatalogReader.Read(catalogJson));
+    Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
+    return result.BaselineMatches ? 0 : 2;
+}
 
 static int PrintPlan(LoadPlan plan)
 {
@@ -106,6 +114,14 @@ try
         {
             return PrintPlan(PackageVault.Open(root).Rollback(build));
         }
+        case ["probe-installation", var gameDirectory, var baselinePath]:
+            return PrintProbe(gameDirectory, CatalogCache.ReadBounded(baselinePath, SignedCatalog.MaxPayloadBytes));
+        case ["probe-installation-signed", var gameDirectory, var root, var keyPath]:
+        {
+            using var key = ReadKey(keyPath);
+            var catalog = CatalogCache.Open(root).Read(key, DateTimeOffset.UtcNow);
+            return PrintProbe(gameDirectory, catalog.PayloadJson);
+        }
         case ["catalog-init", var root, var keyPath]:
         {
             using var key = ReadKey(keyPath);
@@ -184,6 +200,8 @@ try
             Console.WriteLine("vault-disable-all <vault-directory>");
             Console.WriteLine("vault-uninstall <vault-directory> <sha256>");
             Console.WriteLine("vault-plan|vault-rollback <vault-directory> <steam-build-id>");
+            Console.WriteLine("probe-installation <steam-game-directory> <observed-catalog-json>");
+            Console.WriteLine("probe-installation-signed <steam-game-directory> <cache-directory> <trusted-public-key.pem>");
             Console.WriteLine("catalog-init|catalog-status <cache-directory> <trusted-public-key.pem>");
             Console.WriteLine("catalog-import <cache-directory> <trusted-public-key.pem> <signed-envelope.json>");
             Console.WriteLine("catalog-fetch <cache-directory> <trusted-public-key.pem> <https-url>");

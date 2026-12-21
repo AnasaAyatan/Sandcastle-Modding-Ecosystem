@@ -1,6 +1,6 @@
 # Draft SDK and mod profiles
 
-The unified product is 0.3.0; the provisional API remains 0.1.0. Both SCSE and SCMM
+The unified product is 0.5.0; the provisional API remains 0.1.0. Both SCSE and SCMM
 share the product version. API versions describe the contract independently.
 
 ## Lifecycle contract
@@ -38,7 +38,7 @@ A later SCMM UI and game installer will share these models.
 Game-version-specific adapters will implement capabilities behind the SDK rather
 than exposing brittle internal types. Live compatibility gates must bind current
 game fingerprints, approved adapter identity, package content hashes, verified
-manifests and user-selected profile. Runtime hook installation, game events,
+manifests and user-selected profile. The diagnostic-only adapter in Phase 5 can compare current files against an observed baseline but never activates gameplay. Runtime hook installation, game events,
 discovery/activation of trusted third-party assemblies and save-backed validation
 are not implemented in this phase. Do not designate any build as runtime-supported
 yet.
