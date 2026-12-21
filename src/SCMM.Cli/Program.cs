@@ -30,6 +30,12 @@ static int PrintProbe(string path, string catalogJson)
     return result.BaselineMatches ? 0 : 2;
 }
 
+static int PrintLab(LabReport report)
+{
+    Console.WriteLine(JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+    return 0;
+}
+
 static int PrintPlan(LoadPlan plan)
 {
     Console.WriteLine(JsonSerializer.Serialize(new
@@ -139,6 +145,14 @@ try
             Console.WriteLine(JsonSerializer.Serialize(DiagnosticStage.Rehearse(stageDirectory), new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
+        case ["lab-init", var stageDirectory, var labDirectory]:
+            return PrintLab(DeploymentLab.Create(stageDirectory, labDirectory));
+        case ["lab-status", var labDirectory]:
+            return PrintLab(DeploymentLab.Open(labDirectory).Status());
+        case ["lab-install", var labDirectory, var stageDirectory, var phase]:
+            return PrintLab(DeploymentLab.Open(labDirectory).Install(stageDirectory, phase));
+        case ["lab-recover", var labDirectory]:
+            return PrintLab(DeploymentLab.Open(labDirectory).Recover());
         case ["probe-installation", var gameDirectory, var baselinePath]:
             return PrintProbe(gameDirectory, CatalogCache.ReadBounded(baselinePath, SignedCatalog.MaxPayloadBytes));
         case ["probe-installation-signed", var gameDirectory, var root, var keyPath]:
@@ -229,6 +243,10 @@ try
             Console.WriteLine("inspect-stage <stage-directory>");
             Console.WriteLine("plan-deployment <stage-directory> <existing-target-directory>");
             Console.WriteLine("rehearse-stage <stage-directory>");
+            Console.WriteLine("lab-init <stage-directory> <new-synthetic-lab-directory>");
+            Console.WriteLine("lab-status <lab-directory>");
+            Console.WriteLine("lab-install <lab-directory> <stage-directory> <loader|diagnostic>");
+            Console.WriteLine("lab-recover <lab-directory>");
             Console.WriteLine("probe-installation <steam-game-directory> <observed-catalog-json>");
             Console.WriteLine("probe-installation-signed <steam-game-directory> <cache-directory> <trusted-public-key.pem>");
             Console.WriteLine("catalog-init|catalog-status <cache-directory> <trusted-public-key.pem>");

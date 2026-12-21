@@ -1,13 +1,13 @@
 # Sandcastle Modding Ecosystem (SCSE + SCMM)
 
-**Version 0.5.1 — Phase 5.1 deployment-rehearsal prototype. Not an installable game mod.**
+**Version 0.5.2 — Phase 5.2 journaled deployment laboratory. Not an installable game mod.**
 
 One independent project and one future mod distribution containing two coordinated components:
 
 * **SCSE** — Sandcastle-specific plugin/API and compatibility layer, intended to sit on an established Unity IL2CPP loader.
 * **SCMM** — integrated mod management, intended to share SCSE's compatibility policy, profile data and version.
 
-This source milestone implements a strict mod manifest reader, deterministic dependency and conflict planner, offline compatibility catalog/audit comparison, CLI, draft SDK contracts, trusted-instance lifecycle simulation, explicit mod profiles, a content-addressed offline ZIP package vault, signed compatibility catalog verification, rollback-resistant local caching, an explicit bounded HTTPS metadata downloader, and executable regression tests. Phase 5 adds a read-only current-installation probe and the source for a diagnostic-only BepInEx 6 IL2CPP adapter. No game hooks or mods are activated. The optional adapter is a compile-only candidate pending real-loader build and isolated runtime validation; game events, UI, installation, save backup, recovery and production update publishing remain future work. No proprietary game files are included.
+This source milestone implements a strict mod manifest reader, deterministic dependency and conflict planner, offline compatibility catalog/audit comparison, CLI, draft SDK contracts, trusted-instance lifecycle simulation, explicit mod profiles, a content-addressed offline ZIP package vault, signed compatibility catalog verification, rollback-resistant local caching, an explicit bounded HTTPS metadata downloader, and executable regression tests. Phase 5 adds a read-only current-installation probe and the source for a diagnostic-only BepInEx 6 IL2CPP adapter. No game hooks or mods are activated. The optional adapter has been compiled against a real loader locally, but remains pending isolated runtime validation. Phases 5.1–5.2 add local staging and a persistent synthetic deployment/rollback laboratory; game events, UI, real-game deployment, save management and production update publishing remain future work. No proprietary game files are included.
 
 ## Target installation observed
 

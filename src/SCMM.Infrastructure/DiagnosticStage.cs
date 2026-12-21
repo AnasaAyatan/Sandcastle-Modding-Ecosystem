@@ -114,16 +114,37 @@ public static class DiagnosticStage
         var json = CatalogCache.ReadBounded(Path.Combine(stage, ManifestFile), MaxManifest);
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 12 });
         ManifestReader.RejectDuplicateProperties(doc.RootElement);
-        RequireFields(doc.RootElement, "schemaVersion", "productVersion", "loaderSha256", "files");
-        foreach (var item in doc.RootElement.GetProperty("files").EnumerateArray())
+        var manifest = ParseManifest(doc.RootElement);
+        var expected = new HashSet<string>(StringComparer.Ordinal) { ManifestFile };
+        foreach (var f in manifest.Files)
+        {
+            var relative = f.Phase + "/" + f.Path;
+            expected.Add(relative);
+            using var stream = OpenRead(Combine(stage, relative), MaxFile, allowEmpty: true);
+            if (stream.Length != f.Bytes || Digest(stream) != f.Sha256)
+                throw new InvalidDataException($"Staged file modified: {f.Path}");
+        }
+        // No unlisted payload or reparse points anywhere in stage.
+        var encountered = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in WalkRegular(stage))
+            encountered.Add(Path.GetRelativePath(stage, file).Replace(Path.DirectorySeparatorChar, '/'));
+        if (!encountered.SetEquals(expected)) throw new InvalidDataException("Unexpected or missing staged files.");
+        return manifest;
+    }
+
+    // Both reviewed stage schema revisions are accepted for non-executing lab inspection only.
+    internal static DeploymentStage ParseManifest(JsonElement element)
+    {
+        ManifestReader.RejectDuplicateProperties(element);
+        RequireFields(element, "schemaVersion", "productVersion", "loaderSha256", "files");
+        foreach (var item in element.GetProperty("files").EnumerateArray())
             RequireFields(item, "phase", "path", "bytes", "sha256");
-        var manifest = JsonSerializer.Deserialize<DeploymentStage>(json, Json) ?? throw new InvalidDataException("Invalid deployment manifest.");
-        if (manifest.SchemaVersion != 1 || manifest.ProductVersion != SdkInfo.ProductVersion ||
+        var manifest = element.Deserialize<DeploymentStage>(Json) ?? throw new InvalidDataException("Invalid deployment manifest.");
+        if (manifest.SchemaVersion != 1 || (manifest.ProductVersion != SdkInfo.ProductVersion && manifest.ProductVersion != "0.5.1") ||
             PackageInspector.NormalizeHash(manifest.LoaderSha256) != manifest.LoaderSha256 ||
             manifest.Files is null || manifest.Files.Length == 0 || manifest.Files.Length > MaxEntries + PluginNames.Length)
             throw new InvalidDataException("Unexpected deployment manifest metadata.");
         var names = new Dictionary<string, (string Exact, bool Directory)>(StringComparer.OrdinalIgnoreCase);
-        var expected = new HashSet<string>(StringComparer.Ordinal) { ManifestFile };
         long total = 0;
         foreach (var f in manifest.Files)
         {
@@ -139,20 +160,10 @@ public static class DiagnosticStage
                 throw new InvalidDataException("Invalid diagnostic path.");
             if (names.ContainsKey(f.Path)) throw new InvalidDataException("Duplicate deployment path.");
             Register(names, f.Path, false);
-            var relative = f.Phase + "/" + f.Path;
-            expected.Add(relative);
-            using var stream = OpenRead(Combine(stage, relative), MaxFile, allowEmpty: true);
-            if (stream.Length != f.Bytes || Digest(stream) != f.Sha256)
-                throw new InvalidDataException($"Staged file modified: {f.Path}");
         }
         if (RequiredLoader.Any(r => !manifest.Files.Any(f => f.Phase == "loader" && f.Path == r)) ||
             PluginNames.Any(n => !manifest.Files.Any(f => f.Phase == "diagnostic" && f.Path == "BepInEx/plugins/SCSE/" + n)))
             throw new InvalidDataException("Incomplete candidate.");
-        // No unlisted payload or reparse points anywhere in stage.
-        var encountered = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var file in WalkRegular(stage))
-            encountered.Add(Path.GetRelativePath(stage, file).Replace(Path.DirectorySeparatorChar, '/'));
-        if (!encountered.SetEquals(expected)) throw new InvalidDataException("Unexpected or missing staged files.");
         return manifest;
     }
 
@@ -211,7 +222,7 @@ public static class DiagnosticStage
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    private static void RequireFields(JsonElement item, params string[] fields)
+    internal static void RequireFields(JsonElement item, params string[] fields)
     {
         if (item.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Expected manifest object.");
         var pending = new HashSet<string>(fields, StringComparer.Ordinal);
@@ -240,8 +251,8 @@ public static class DiagnosticStage
         return new DeploymentFile(phase, name, length, Convert.ToHexString(digest.GetHashAndReset()));
     }
 
-    private static string Digest(Stream stream) => Convert.ToHexString(SHA256.HashData(stream));
-    private static FileStream OpenRead(string path, long limit, bool allowEmpty = false)
+    internal static string Digest(Stream stream) => Convert.ToHexString(SHA256.HashData(stream));
+    internal static FileStream OpenRead(string path, long limit, bool allowEmpty = false)
     {
         CheckAncestors(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var attributes = File.GetAttributes(path);
@@ -253,14 +264,14 @@ public static class DiagnosticStage
         return stream;
     }
 
-    private static bool Exists(string path)
+    internal static bool Exists(string path)
     {
         try { _ = File.GetAttributes(path); return true; }
         catch (FileNotFoundException) { return false; }
         catch (DirectoryNotFoundException) { return false; }
     }
 
-    private static string LocalRoot(string path)
+    internal static string LocalRoot(string path)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         var info = new DirectoryInfo(root);
@@ -270,23 +281,24 @@ public static class DiagnosticStage
                 File.Exists(Path.Combine(d.FullName, "Sandcastle.exe")) ||
                 File.Exists(Path.Combine(d.FullName, "UnityPlayer.dll")) ||
                 File.Exists(Path.Combine(d.FullName, ".scmm-vault")) ||
-                File.Exists(Path.Combine(d.FullName, ".scmm-catalog")))
-                throw new InvalidDataException("Stage must be outside game, Steam, vault and catalog directories.");
+                File.Exists(Path.Combine(d.FullName, ".scmm-catalog")) ||
+                (!string.Equals(d.FullName, root, StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(d.FullName, ".scmm-lab"))))
+                throw new InvalidDataException("Stage must be outside game, Steam, vault, catalog and nested lab directories.");
         return root;
     }
 
-    private static void CheckAncestors(string directory)
+    internal static void CheckAncestors(string directory)
     {
         for (DirectoryInfo? d = new DirectoryInfo(directory); d is not null; d = d.Parent)
             if (!d.Exists || (d.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("Missing or redirected parent directory.");
     }
 
-    private static bool IsWithin(string path, string ancestor) =>
+    internal static bool IsWithin(string path, string ancestor) =>
         path.Equals(ancestor, StringComparison.OrdinalIgnoreCase) ||
         path.StartsWith(Path.TrimEndingDirectorySeparator(ancestor) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-    private static string Combine(string root, string relative) => Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
+    internal static string Combine(string root, string relative) => Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
 
     private static void ValidatePath(string path)
     {
@@ -329,7 +341,7 @@ public static class DiagnosticStage
         }
     }
 
-    private static IEnumerable<string> WalkRegular(string root)
+    internal static IEnumerable<string> WalkRegular(string root)
     {
         var queue = new Stack<string>();
         queue.Push(root);

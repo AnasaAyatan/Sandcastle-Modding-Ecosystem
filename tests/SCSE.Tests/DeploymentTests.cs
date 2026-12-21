@@ -164,5 +164,154 @@ internal static class DeploymentTests
                     report.RemovedFiles == candidate.Files.Length && report.OriginalPreserved && !report.RuntimeEnabled);
                 Check(DiagnosticStage.Inspect(stage).Files.Length == candidate.Files.Length);
             }));
+        void LabFixture(Action<string, string, string, string, string> work) =>
+            Fixture((zip, plugins, stage, _, hash) =>
+            {
+                DiagnosticStage.Create(zip, hash, plugins, stage);
+                var lab = Path.Combine(Path.GetDirectoryName(stage)!, "lab");
+                DeploymentLab.Create(stage, lab);
+                work(zip, plugins, stage, lab, hash);
+            });
+        test("lab persists loader and diagnostics separately then rolls back", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                var r = DeploymentLab.Open(lab).Status();
+                Check(r.State == "empty" && r.LoaderFiles == 0 && !r.RuntimeEnabled && !r.InstallAuthorized);
+                r = DeploymentLab.Open(lab).Install(stage, "loader");
+                Check(r.State == "loader-installed" && r.LoaderFiles == loaderNames.Length && r.DiagnosticFiles == 0);
+                r = DeploymentLab.Open(lab).Install(stage, "diagnostic");
+                Check(r.State == "diagnostic-installed" && r.DiagnosticFiles == pluginNames.Length);
+                r = DeploymentLab.Open(lab).Recover();
+                Check(r.State == "rolled-back" && r.LoaderFiles + r.DiagnosticFiles == 0 && r.OriginalPreserved);
+                Check(DeploymentLab.Open(lab).Recover().State == "rolled-back");
+            }));
+        test("lab rejects out-of-order and duplicate phases", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                Reject(() => DeploymentLab.Open(lab).Install(stage, "diagnostic"));
+                DeploymentLab.Open(lab).Install(stage, "loader");
+                Reject(() => DeploymentLab.Open(lab).Install(stage, "loader"));
+                Check(DeploymentLab.Open(lab).Status().State == "loader-installed");
+            }));
+        test("lab recovers interrupted loader transaction without original stage", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                Reject(() => DeploymentLab.Open(lab).InstallInternal(stage, "loader", 2));
+                var r = DeploymentLab.Open(lab).Status();
+                Check(r.State == "installing-loader" && r.LoaderFiles == 2);
+                Directory.Delete(stage, true);
+                Check(DeploymentLab.Open(lab).Recover().State == "rolled-back");
+            }));
+        test("lab recovers interrupted diagnostic transaction", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                DeploymentLab.Open(lab).Install(stage, "loader");
+                Reject(() => DeploymentLab.Open(lab).InstallInternal(stage, "diagnostic", 1));
+                var r = DeploymentLab.Open(lab).Status();
+                Check(r.State == "installing-diagnostic" && r.LoaderFiles == loaderNames.Length && r.DiagnosticFiles == 1);
+                r = DeploymentLab.Open(lab).Recover();
+                Check(r.LoaderFiles + r.DiagnosticFiles == 0 && r.OriginalPreserved);
+            }));
+        test("lab resumes interrupted rollback from persisted journal", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                DeploymentLab.Open(lab).Install(stage, "loader");
+                DeploymentLab.Open(lab).Install(stage, "diagnostic");
+                Reject(() => DeploymentLab.Open(lab).RecoverInternal(2));
+                var r = DeploymentLab.Open(lab).Status();
+                Check(r.State == "rolling-back" && r.LoaderFiles + r.DiagnosticFiles == loaderNames.Length + pluginNames.Length - 2);
+                Check(DeploymentLab.Open(lab).Recover().State == "rolled-back");
+            }));
+        test("lab refuses changed payload before deleting other files", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                DeploymentLab.Open(lab).Install(stage, "loader");
+                var changed = Path.Combine(lab, "target", "winhttp.dll");
+                File.AppendAllText(changed, "changed");
+                Reject(() => DeploymentLab.Open(lab).Recover());
+                Check(File.Exists(Path.Combine(lab, "target", "doorstop_config.ini")) && File.ReadAllText(changed).EndsWith("changed"));
+            }));
+        test("lab refuses unlisted file without removing it", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                DeploymentLab.Open(lab).Install(stage, "loader");
+                var unexpected = Path.Combine(lab, "target", "unexpected.txt");
+                File.WriteAllText(unexpected, "preserve");
+                Reject(() => DeploymentLab.Open(lab).Recover());
+                Check(File.ReadAllText(unexpected) == "preserve" && File.Exists(Path.Combine(lab, "target", "winhttp.dll")));
+            }));
+        test("lab refuses modified original sentinel", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                DeploymentLab.Open(lab).Install(stage, "loader");
+                File.AppendAllText(Path.Combine(lab, "target", "original-game-fixture.txt"), "changed");
+                Reject(() => DeploymentLab.Open(lab).Recover());
+                Check(File.Exists(Path.Combine(lab, "target", "winhttp.dll")));
+            }));
+        test("lab refuses existing or recognized game-adjacent targets", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                Reject(() => DeploymentLab.Create(stage, lab));
+                var parent = Path.Combine(Path.GetDirectoryName(lab)!, "fake-game");
+                Directory.CreateDirectory(parent);
+                File.WriteAllText(Path.Combine(parent, "Sandcastle.exe"), "fixture");
+                Reject(() => DeploymentLab.Create(stage, Path.Combine(parent, "lab")));
+                Reject(() => DeploymentLab.Open(Path.Combine(lab, "target")).Recover());
+            }));
+        test("lab refuses corrupt and missing journal", () =>
+            LabFixture((_, _, _, lab, _) =>
+            {
+                var journal = Path.Combine(lab, "journal.json");
+                File.WriteAllText(journal, "{}");
+                Reject(() => DeploymentLab.Open(lab).Recover());
+                File.Delete(journal);
+                Reject(() => DeploymentLab.Open(lab).Recover());
+            }));
+        test("lab refuses a different validated stage", () =>
+            LabFixture((zip, plugins, stage, lab, hash) =>
+            {
+                File.AppendAllText(Path.Combine(plugins, "SCSE.Runtime.dll"), "different");
+                var other = Path.Combine(Path.GetDirectoryName(stage)!, "other-stage");
+                DiagnosticStage.Create(zip, hash, plugins, other);
+                Reject(() => DeploymentLab.Open(lab).Install(other, "loader"));
+                Check(DeploymentLab.Open(lab).Status().State == "empty");
+            }));
+        test("lab removes reserved incomplete-copy file only during interruption", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                Reject(() => DeploymentLab.Open(lab).InstallInternal(stage, "loader", 2));
+                var pending = Path.Combine(lab, ".pending");
+                File.WriteAllText(pending, "incomplete copy");
+                Check(DeploymentLab.Open(lab).Recover().State == "rolled-back" && !File.Exists(pending));
+            }));
+        test("lab can rehearse previous reviewed stage metadata", () =>
+            Fixture((zip, plugins, stage, _, hash) =>
+            {
+                DiagnosticStage.Create(zip, hash, plugins, stage);
+                var manifest = Path.Combine(stage, "deployment.json");
+                var obj = JsonNode.Parse(File.ReadAllText(manifest))!.AsObject();
+                obj["productVersion"] = "0.5.1";
+                File.WriteAllText(manifest, obj.ToJsonString());
+                var lab = Path.Combine(Path.GetDirectoryName(stage)!, "lab");
+                Check(DeploymentLab.Create(stage, lab).CandidateVersion == "0.5.1");
+                Check(DeploymentLab.Open(lab).Install(stage, "loader").CandidateVersion == "0.5.1");
+                Check(DeploymentLab.Open(lab).Recover().OriginalPreserved);
+            }));
+        test("lab serializes operations via exclusive lock", () =>
+            LabFixture((_, _, _, lab, _) =>
+            {
+                using var held = new FileStream(Path.Combine(lab, ".lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                Reject(() => DeploymentLab.Open(lab).Recover());
+            }));
+        test("lab refuses a directory replacing a recorded file", () =>
+            LabFixture((_, _, stage, lab, _) =>
+            {
+                Reject(() => DeploymentLab.Open(lab).InstallInternal(stage, "loader", 2));
+                var r = DiagnosticStage.Inspect(stage);
+                var remaining = r.Files.Where(f => f.Phase == "loader").Skip(2).First();
+                Directory.CreateDirectory(Path.Combine(lab, "target", remaining.Path.Replace('/', Path.DirectorySeparatorChar)));
+                Reject(() => DeploymentLab.Open(lab).Recover());
+                Check(Directory.Exists(Path.Combine(lab, "target", remaining.Path.Replace('/', Path.DirectorySeparatorChar))));
+            }));
     }
 }
