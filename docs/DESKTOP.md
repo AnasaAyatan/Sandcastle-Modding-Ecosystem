@@ -1,0 +1,69 @@
+# SCMM standalone Windows development preview — v0.6.0
+
+SCMM.Desktop is an original WinForms application targeting .NET 10 on Windows.
+It calls the same offline package, compatibility and recovery services as the
+CLI; there is no second dependency planner or alternative mod loading path.
+
+## Build and open
+
+Use the same SDK documented in the root README.
+
+```powershell
+dotnet build src/SCMM.Desktop/SCMM.Desktop.csproj -c Release
+dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build -- --self-test
+dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build
+```
+
+Self-test constructs the window without displaying it and checks the three
+tabs, bundled baseline and initial empty state. It does not test appearance,
+interactive events or screen scaling. CI builds on Windows; manual UI
+validation is still required.
+
+## Compatibility
+
+Select the actual Steam game directory. The bundled catalog is observational;
+a file match does not authorize or enable a runtime. You can choose a local
+observation JSON or authenticate an already imported signed cache using an
+explicitly trusted public key. Catalog download and trusted-key provisioning
+remain separate CLI operations; no production key or feed is bundled.
+A matching probe fills the planning build ID, and a failed/mismatched probe
+clears it. A manually entered ID is for hypothetical offline planning only.
+
+## Mod library
+
+Open an existing SCMM vault or create a dedicated new child directory in a
+selected parent outside Steam and known game saves. The path guard also refuses nested SCMM workspaces. It is not discovery of arbitrary relocated saves. To rehearse with an original fixture, run
+`scripts/Exercise-OfflineVault.ps1` as documented in the README. The script
+creates a new local demo archive and vault. The ZIP is a non-executable fixture.
+
+Open that vault or a new one, enter the target build ID, and paste the expected
+SHA-256 for the fixture (for example from Get-FileHash). Import ZIP stores
+the archive in the vault without extracting or executing it. Select a row
+and use Enable/Disable to change the offline selection, Check load plan
+to show deterministic dependency order and errors, Remove to remove from
+inventory (retained locally for rollback), Disable all for a clean selection,
+or Rollback vault for the preceding successful state. Inventory and load
+plan are read from the same locked revision.
+
+Changing build ID invalidates the displayed plan until checked again.
+These operations do not install, remove or enable a mod in Sandcastle.
+The input digest is not proof of publisher authenticity; use a trusted
+independent digest and source. Import is local only.
+
+## Recovery lab
+
+Choose the Phase 5.2 synthetic deployment lab directory; Inspect journal
+verifies its state and payload files. Recover lab asks for confirmation
+and uses the existing lab's journal. A real game directory is not supported.
+No saves, Steam files, generated BepInEx runtime files or existing structures
+are read or modified by recovery. It is not a real-game uninstall feature.
+
+## Deliberate limitations
+
+No game launch, third-party code execution, runtime enablement, live game
+hooks, mod updates, Nexus integration, multiple editable profiles,
+game-save management or in-game UI in this preview. The package vault is
+one offline selection with one previous revision, not a full backup system.
+Desktop UI usability, accessibility and scaling require manual review.
+The original SDK and eventual mod remain one unified version and distribution;
+no release is being published at this milestone.

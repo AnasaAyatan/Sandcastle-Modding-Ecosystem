@@ -16,6 +16,10 @@ public sealed class VaultState
 
 public sealed record VaultPackage(string Hash, string Id, string Version, bool Enabled);
 public sealed record VaultInventory(long Revision, IReadOnlyList<VaultPackage> Packages, bool RuntimeEnabled = false);
+public sealed record VaultSnapshot(VaultInventory Inventory, LoadPlan? Plan)
+{
+    public bool RuntimeEnabled => false;
+}
 
 /// <summary>
 /// Local offline archive vault. No game paths, payload extraction, network, or assembly loading.
@@ -79,10 +83,15 @@ public sealed class PackageVault
         {
             if (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("Vault path traverses a reparse point.");
-            if (string.Equals(current.Name, "steamapps", StringComparison.OrdinalIgnoreCase) ||
+            if (WorkspaceSafety.IsKnownSaveDirectory(current) ||
+                string.Equals(current.Name, "steamapps", StringComparison.OrdinalIgnoreCase) ||
                 File.Exists(Path.Combine(current.FullName, "Sandcastle.exe")) ||
-                File.Exists(Path.Combine(current.FullName, "UnityPlayer.dll")))
-                throw new InvalidDataException("Vault must be outside game installation and Steam library directories.");
+                File.Exists(Path.Combine(current.FullName, "UnityPlayer.dll")) ||
+                File.Exists(Path.Combine(current.FullName, ".scmm-lab")) ||
+                File.Exists(Path.Combine(current.FullName, ".scmm-catalog")) ||
+                File.Exists(Path.Combine(current.FullName, "deployment.json")) ||
+                (!string.Equals(current.FullName, _root, StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(current.FullName, ".scmm-vault"))))
+                throw new InvalidDataException("Vault must be outside game, Steam, known saves and other SCMM workspace directories.");
         }
     }
 
@@ -176,7 +185,21 @@ public sealed class PackageVault
     public VaultInventory Inventory()
     {
         using var guard = Lock();
+        return InventoryFromState(ReadState(_state));
+    }
+
+    // Inventory and plan are derived from the same locked revision.
+    public VaultSnapshot Snapshot(string? build)
+    {
+        using var guard = Lock();
         var current = ReadState(_state);
+        var inventory = InventoryFromState(current);
+        return new VaultSnapshot(inventory, string.IsNullOrWhiteSpace(build)
+            ? null : ValidateSelection(current.Enabled, build));
+    }
+
+    private VaultInventory InventoryFromState(VaultState current)
+    {
         var enabled = current.Enabled.ToHashSet(StringComparer.Ordinal);
         var packages = current.Installed.Select(hash =>
         {

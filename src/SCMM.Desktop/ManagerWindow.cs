@@ -1,0 +1,364 @@
+using Sandcastle.Mods.Infrastructure;
+using Sandcastle.Mods.Runtime;
+using Sandcastle.Mods.Sdk;
+
+namespace Sandcastle.Mods.Desktop;
+
+/// <summary>Offline GUI. The same validated services drive the terminal and desktop manager.
+/// No game launch, in-process hooks, extraction, or game installation is exposed here.</summary>
+internal sealed class ManagerWindow : Form
+{
+    private static readonly Color Ink = Color.FromArgb(23, 35, 45);
+    private static readonly Color Slate = Color.FromArgb(48, 63, 73);
+    private static readonly Color Sand = Color.FromArgb(249, 246, 239);
+    private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Padding = new Point(17, 8) };
+    private readonly Label status = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 12, 0), Text = "Ready • No game files will be written." };
+    private readonly TextBox gamePath = Field();
+    private readonly TextBox catalogPath = Field();
+    private readonly TextBox build = Field();
+    private readonly TextBox probeResult = Output();
+    private readonly TextBox vaultPath = Field(readOnly: true);
+    private readonly TextBox digest = Field();
+    private readonly TextBox planResult = Output();
+    private readonly Label inventoryLabel = Caption("No vault open.");
+    private readonly DataGridView grid = new() { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, ReadOnly = true, MultiSelect = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, RowHeadersVisible = false, AutoGenerateColumns = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.None };
+    private readonly TextBox labPath = Field();
+    private readonly TextBox labResult = Output();
+    private string? openedVault;
+    private bool busy;
+
+    internal ManagerWindow()
+    {
+        Text = $"Sandcastle Modding Ecosystem — SCMM {SdkInfo.ProductVersion}";
+        StartPosition = FormStartPosition.CenterScreen;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = new Font("Segoe UI", 10F);
+        ClientSize = new Size(1100, 750);
+        MinimumSize = new Size(870, 650);
+        BackColor = Sand;
+
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        var banner = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Ink, Padding = new Padding(20, 10, 20, 8), Margin = Padding.Empty };
+        banner.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+        banner.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+        banner.Controls.Add(new Label { Text = "Sandcastle  /  Mod Manager", Dock = DockStyle.Fill, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 19F), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        banner.Controls.Add(new Label { Text = "Offline development mode  ·  Runtime disabled  ·  No installation authorization", Dock = DockStyle.Fill, ForeColor = Color.FromArgb(224, 211, 182), TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+        root.Controls.Add(banner, 0, 0);
+        root.Controls.Add(tabs, 0, 1);
+        root.Controls.Add(status, 0, 2);
+        Controls.Add(root);
+
+        catalogPath.Text = Path.Combine(AppContext.BaseDirectory, "compatibility", "builds.json");
+        BuildCompatibilityPage();
+        BuildPackagesPage();
+        BuildRecoveryPage();
+        build.TextChanged += (_, _) => planResult.Text = "Target build changed. Check the load plan again.";
+        gamePath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
+        catalogPath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
+        labPath.TextChanged += (_, _) => labResult.Clear();
+        FormClosing += (_, e) => { if (busy) { e.Cancel = true; status.Text = "Wait for the current operation to finish."; } };
+    }
+
+    internal bool VerifyInitialState() =>
+        tabs.TabPages.Count == 3 && openedVault is null && grid.Rows.Count == 0 &&
+        build.Text.Length == 0 && labPath.Text.Length == 0 && File.Exists(catalogPath.Text);
+
+    private static TextBox Field(bool readOnly = false) =>
+        new() { Dock = DockStyle.Fill, ReadOnly = readOnly, Margin = new Padding(3, 5, 3, 5) };
+    private static TextBox Output() =>
+        new() { Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = true, BackColor = Color.White, Margin = new Padding(3, 5, 3, 5) };
+    private static Label Caption(string text) =>
+        new() { Text = text, AutoSize = true, ForeColor = Slate, Margin = new Padding(3, 6, 3, 6) };
+    private static Button ButtonFor(string text, Action click)
+    {
+        var b = new Button { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(10, 5, 10, 5), Margin = new Padding(3, 3, 6, 3), BackColor = Color.White, ForeColor = Ink, UseVisualStyleBackColor = false };
+        b.Click += (_, _) => click();
+        return b;
+    }
+    private static FlowLayoutPanel Actions(params Button[] buttons)
+    {
+        var row = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = Padding.Empty };
+        row.Controls.AddRange(buttons);
+        return row;
+    }
+
+    private TableLayoutPanel Page(string title)
+    {
+        var page = new TabPage(title) { BackColor = Sand, Padding = new Padding(16) };
+        var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 0, AutoScroll = true, GrowStyle = TableLayoutPanelGrowStyle.AddRows };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        page.Controls.Add(table);
+        tabs.TabPages.Add(page);
+        return table;
+    }
+    private static void AddRow(TableLayoutPanel table, Control control, bool fill = false, float height = 0)
+    {
+        int r = table.RowCount++;
+        table.RowStyles.Add(fill ? new RowStyle(SizeType.Percent, 100) : height > 0 ? new RowStyle(SizeType.Absolute, height) : new RowStyle(SizeType.AutoSize));
+        table.Controls.Add(control, 0, r);
+    }
+    private static void PathRow(TableLayoutPanel table, string label, TextBox field, Button? browse = null)
+    {
+        AddRow(table, Caption(label));
+        var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = browse is null ? 1 : 2, RowCount = 1, AutoSize = true };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        if (browse is not null) row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        row.Controls.Add(field, 0, 0);
+        if (browse is not null) row.Controls.Add(browse, 1, 0);
+        AddRow(table, row);
+    }
+
+    private void BuildCompatibilityPage()
+    {
+        var t = Page("Compatibility");
+        AddRow(t, Caption("Compare your installed Steam build and five game-file fingerprints with an observation catalog. This never loads game code."));
+        PathRow(t, "Sandcastle Steam installation folder", gamePath, ButtonFor("Browse…", () => BrowseFolder(gamePath)));
+        PathRow(t, "Observation catalog (bundled baseline or local JSON)", catalogPath, ButtonFor("Browse…", () => BrowseFile(catalogPath, "JSON catalog (*.json)|*.json")));
+        AddRow(t, Actions(ButtonFor("Probe installation", ProbeUnsigned), ButtonFor("Probe with signed cache…", ProbeSigned)));
+        AddRow(t, Caption("Read-only compatibility report"));
+        AddRow(t, probeResult, fill: true);
+        probeResult.Text = "Select an installation folder. Even a matching fingerprint is not runtime verification.";
+    }
+
+    private void BuildPackagesPage()
+    {
+        var t = Page("Mod library");
+        PathRow(t, "Active offline vault", vaultPath);
+        AddRow(t, Actions(ButtonFor("New vault…", NewVault), ButtonFor("Open vault…", OpenVault), ButtonFor("Refresh", () => UpdateVault(null))));
+        PathRow(t, "Target Steam build ID (planning only; set automatically by a matching probe)", build);
+        PathRow(t, "Expected SHA-256 for the ZIP you intend to import", digest);
+        AddRow(t, Actions(ButtonFor("Import ZIP…", Import), ButtonFor("Enable", () => ChangeSelected(true)), ButtonFor("Disable", () => ChangeSelected(false)), ButtonFor("Remove", RemoveSelected)));
+        AddRow(t, inventoryLabel);
+        grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Mod ID", FillWeight = 32, SortMode = DataGridViewColumnSortMode.NotSortable });
+        grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Version", FillWeight = 14, SortMode = DataGridViewColumnSortMode.NotSortable });
+        grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Selection", FillWeight = 17, SortMode = DataGridViewColumnSortMode.NotSortable });
+        grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "SHA-256", FillWeight = 37, SortMode = DataGridViewColumnSortMode.NotSortable });
+        AddRow(t, grid, fill: true);
+        AddRow(t, Actions(ButtonFor("Check load plan", () => UpdateVault(null)), ButtonFor("Disable all", DisableAll), ButtonFor("Rollback vault", Rollback)));
+        AddRow(t, Caption("Dependency and compatibility planning"));
+        AddRow(t, planResult, height: 108);
+        planResult.Text = "Open or create an offline vault. No package will be loaded into the game.";
+    }
+
+    private void BuildRecoveryPage()
+    {
+        var t = Page("Recovery lab");
+        AddRow(t, Caption("Synthetic deployment journal only. This is not a real-game uninstall or save recovery tool."));
+        PathRow(t, "Existing synthetic deployment lab folder", labPath, ButtonFor("Browse…", () => BrowseFolder(labPath)));
+        AddRow(t, Actions(ButtonFor("Inspect journal", () => LabAction(false)), ButtonFor("Recover lab…", () => LabAction(true))));
+        AddRow(t, Caption("Verified journal state"));
+        AddRow(t, labResult, fill: true);
+        labResult.Text = "Choose an existing Phase 5.2 lab. Recovery removes only verified staged payloads in that lab.";
+    }
+
+    private void BrowseFolder(TextBox destination)
+    {
+        using var dialog = new FolderBrowserDialog { Description = "Choose a folder", ShowNewFolderButton = false };
+        if (Directory.Exists(destination.Text)) dialog.SelectedPath = destination.Text;
+        if (dialog.ShowDialog(this) == DialogResult.OK) destination.Text = dialog.SelectedPath;
+    }
+    private void BrowseFile(TextBox destination, string filter)
+    {
+        var file = PickFile(filter);
+        if (file is not null) destination.Text = file;
+    }
+    private string? PickFile(string filter)
+    {
+        using var dialog = new OpenFileDialog { Filter = filter, CheckFileExists = true, Multiselect = false };
+        return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
+    }
+    private string? PickFolder(string description)
+    {
+        using var dialog = new FolderBrowserDialog { Description = description, ShowNewFolderButton = false };
+        return dialog.ShowDialog(this) == DialogResult.OK ? dialog.SelectedPath : null;
+    }
+    private bool Confirm(string message) =>
+        MessageBox.Show(this, message, "SCMM — Confirm offline action", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    private void Problem(string message) => status.Text = message;
+
+    // No UI access on worker threads. Keep paths and selected IDs immutable during work.
+    private async void Run<T>(string description, Func<T> operation, Action<T> display, Action? onError = null)
+    {
+        if (busy) return;
+        busy = true;
+        tabs.Enabled = false;
+        UseWaitCursor = true;
+        status.Text = description + "…";
+        try
+        {
+            T result = await Task.Run(operation);
+            display(result);
+            status.Text = description + " — completed (offline).";
+        }
+        catch (Exception ex)
+        {
+            onError?.Invoke();
+            status.Text = description + " — failed; inspect the error.";
+            MessageBox.Show(this, ex.Message, "SCMM operation failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            busy = false;
+            tabs.Enabled = true;
+            UseWaitCursor = false;
+        }
+    }
+
+    private void DisplayProbe(ProbeResult p, bool signed)
+    {
+        probeResult.Text = $"Catalog: {(signed ? "Authenticated local cache" : "Observation only")}{Environment.NewLine}Build: {p.BuildId ?? "Unknown"}{Environment.NewLine}Baseline matches: {p.BaselineMatches}{Environment.NewLine}Status: {p.Status}{Environment.NewLine}Runtime enabled: False{Environment.NewLine}{Environment.NewLine}{p.Reason}";
+        build.Text = p.BaselineMatches ? p.BuildId ?? "" : "";
+    }
+    private void ProbeUnsigned()
+    {
+        var path = gamePath.Text.Trim();
+        var catalog = catalogPath.Text.Trim();
+        if (path.Length == 0 || catalog.Length == 0) { Problem("Choose the game folder and observation catalog first."); return; }
+        build.Clear();
+        probeResult.Clear();
+        Run("Read-only installation probe", () => InstallationProbe.Inspect(path,
+            RuntimeCatalogReader.Read(CatalogCache.ReadBounded(catalog, SignedCatalog.MaxPayloadBytes))), p => DisplayProbe(p, false));
+    }
+    private void ProbeSigned()
+    {
+        var path = gamePath.Text.Trim();
+        if (path.Length == 0) { Problem("Choose the Steam installation folder first."); return; }
+        var cache = PickFolder("Choose an existing signed catalog cache");
+        if (cache is null) return;
+        var keyPath = PickFile("Trusted public key (*.pem)|*.pem|All files (*.*)|*.*");
+        if (keyPath is null) return;
+        build.Clear();
+        probeResult.Clear();
+        Run("Authenticated catalog probe", () =>
+        {
+            using var key = SignedCatalog.ReadPublicKey(CatalogCache.ReadBounded(keyPath, 4096));
+            var catalog = CatalogCache.Open(cache).Read(key, DateTimeOffset.UtcNow);
+            return InstallationProbe.Inspect(path, RuntimeCatalogReader.Read(catalog.PayloadJson));
+        }, p => DisplayProbe(p, true));
+    }
+
+    private void NewVault()
+    {
+        var parent = PickFolder("Choose a parent folder outside Steam; SCMM creates a new vault inside");
+        if (parent is null) return;
+        var path = Path.Combine(parent, "scmm-vault-" + Guid.NewGuid().ToString("N"));
+        if (!Confirm($"Create a new dedicated offline vault?{Environment.NewLine}{path}")) return;
+        OpenVaultAt(path, true);
+    }
+    private void OpenVault()
+    {
+        var path = PickFolder("Choose an existing SCMM offline vault");
+        if (path is not null) OpenVaultAt(path, false);
+    }
+    private void OpenVaultAt(string path, bool create)
+    {
+        var target = build.Text.Trim();
+        Run(create ? "Creating vault" : "Opening vault", () =>
+        {
+            var vault = create ? PackageVault.Initialize(path) : PackageVault.Open(path);
+            return vault.Snapshot(target);
+        }, view =>
+        {
+            openedVault = path;
+            vaultPath.Text = path;
+            DisplayVault(view);
+        });
+    }
+
+    private void DisplayVault(VaultSnapshot view)
+    {
+        grid.Rows.Clear();
+        foreach (var package in view.Inventory.Packages)
+        {
+            var index = grid.Rows.Add(package.Id, package.Version, package.Enabled ? "Enabled" : "Disabled", package.Hash);
+            grid.Rows[index].Tag = package;
+        }
+        grid.ClearSelection();
+        inventoryLabel.Text = $"Revision {view.Inventory.Revision}  |  {view.Inventory.Packages.Count} packages  |  {view.Inventory.Packages.Count(p => p.Enabled)} selected offline";
+        var p = view.Plan;
+        planResult.Text = p is null ? "Enter a target build ID to check the offline selection." :
+            p.IsValid ? "Valid offline plan — runtime remains disabled." + Environment.NewLine +
+                (p.Order.Count == 0 ? "(No selected mods)" : string.Join(Environment.NewLine, p.Order)) :
+            "Rejected plan:" + Environment.NewLine + string.Join(Environment.NewLine, p.Errors);
+    }
+
+    private void UpdateVault(Action<PackageVault>? mutation)
+    {
+        var path = openedVault;
+        if (path is null) { Problem("Open or create an offline vault first."); return; }
+        var target = build.Text.Trim();
+        // Mutations are handled by the vault's own validation and transactional locking.
+        Run(mutation is null ? "Reading vault" : "Updating offline vault", () =>
+        {
+            var vault = PackageVault.Open(path);
+            mutation?.Invoke(vault);
+            return vault.Snapshot(target);
+        }, DisplayVault, () =>
+        {
+            grid.Rows.Clear();
+            inventoryLabel.Text = "Vault state not refreshed.";
+            planResult.Text = "The operation or refresh failed. Reopen or refresh this vault before using the displayed state.";
+        });
+    }
+    private VaultPackage? Selected()
+    {
+        if (grid.SelectedRows.Count == 1 && grid.SelectedRows[0].Tag is VaultPackage package) return package;
+        Problem("Select a package row first.");
+        return null;
+    }
+    private void Import()
+    {
+        if (openedVault is null) { Problem("Open or create an offline vault first."); return; }
+        var hash = digest.Text.Trim();
+        if (hash.Length != 64 || !hash.All(Uri.IsHexDigit)) { Problem("Enter the expected 64-character SHA-256 first."); return; }
+        var archive = PickFile("Mod ZIP archive (*.zip)|*.zip");
+        if (archive is null) return;
+        if (!Confirm($"Import this archive into the offline vault? It will remain disabled.{Environment.NewLine}{archive}")) return;
+        UpdateVault(v => v.Install(archive, hash));
+    }
+    private void ChangeSelected(bool enabled)
+    {
+        var selected = Selected();
+        var target = build.Text.Trim();
+        if (selected is null) return;
+        if (target.Length == 0) { Problem("Enter a target Steam build ID before changing selection."); return; }
+        UpdateVault(v => v.SetEnabled(selected.Hash, enabled, target));
+    }
+    private void RemoveSelected()
+    {
+        var package = Selected();
+        if (package is null) return;
+        if (package.Enabled) { Problem("Disable the package before removing it."); return; }
+        if (Confirm($"Remove {package.Id} from the offline inventory? Its archive is retained for rollback."))
+            UpdateVault(v => v.Uninstall(package.Hash));
+    }
+    private void DisableAll()
+    {
+        if (openedVault is null) { Problem("Open a vault first."); return; }
+        if (Confirm("Disable every package in the offline selection?")) UpdateVault(v => v.DisableAll());
+    }
+    private void Rollback()
+    {
+        if (openedVault is null) { Problem("Open a vault first."); return; }
+        var target = build.Text.Trim();
+        if (target.Length == 0) { Problem("Enter the target Steam build ID before rollback."); return; }
+        if (Confirm("Restore the preceding vault state? This does not change game files or saves."))
+            UpdateVault(v => v.Rollback(target));
+    }
+    private void LabAction(bool recover)
+    {
+        var path = labPath.Text.Trim();
+        if (path.Length == 0) { Problem("Choose an existing synthetic lab folder."); return; }
+        if (recover && !Confirm($"Recover ONLY this synthetic lab?{Environment.NewLine}{path}{Environment.NewLine}No game installation recovery is supported.")) return;
+        labResult.Clear();
+        Run(recover ? "Recovering lab" : "Reading lab journal", () =>
+        {
+            var lab = DeploymentLab.Open(path);
+            return recover ? lab.Recover() : lab.Status();
+        }, r => labResult.Text =
+            $"State: {r.State}{Environment.NewLine}Candidate: {r.CandidateVersion}{Environment.NewLine}Loader files: {r.LoaderFiles}{Environment.NewLine}Diagnostic files: {r.DiagnosticFiles}{Environment.NewLine}Original preserved: {r.OriginalPreserved}{Environment.NewLine}Runtime enabled: False{Environment.NewLine}Install authorized: False");
+    }
+}

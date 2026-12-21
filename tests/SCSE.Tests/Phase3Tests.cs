@@ -146,6 +146,49 @@ internal static class Phase3Tests
             v.DisableAll();
             Check(v.Plan(Build).Order.Count == 0);
         }));
+        test("desktop vault rejects known save and nested workspace locations", () => Fixture(dir =>
+        {
+            var saves = Path.Combine(dir, "BubblebirdStudio", "Sandcastle");
+            Directory.CreateDirectory(saves);
+            Reject(() => PackageVault.Initialize(Path.Combine(saves, "vault")));
+            Check(!Directory.EnumerateFileSystemEntries(saves).Any());
+            var vault = NewVault(dir);
+            Reject(() => PackageVault.Initialize(Path.Combine(dir, "vault", "nested")));
+            Check(vault.Inventory().Revision == 0);
+            foreach (var marker in new[] { ".scmm-lab", ".scmm-catalog", "deployment.json" })
+            {
+                var workspace = Path.Combine(dir, Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(workspace);
+                File.WriteAllText(Path.Combine(workspace, marker), "fixture");
+                Reject(() => PackageVault.Initialize(Path.Combine(workspace, "vault")));
+                Check(Directory.GetFileSystemEntries(workspace).Length == 1);
+            }
+        }));
+        test("desktop snapshot returns a coherent inventory and load plan", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); var b = Zip(dir, "example.b", dependency: "example.a");
+            v.Install(a.Path, a.Hash); v.Install(b.Path, b.Hash);
+            v.SetEnabled(a.Hash, true, Build); v.SetEnabled(b.Hash, true, Build);
+            var snapshot = v.Snapshot(Build);
+            Check(snapshot.Inventory.Revision == 4 && snapshot.Inventory.Packages.Count(p => p.Enabled) == 2);
+            Check(snapshot.Plan is { IsValid: true } && snapshot.Plan.Order.SequenceEqual(new[] { "example.a", "example.b" }));
+            Check(!snapshot.RuntimeEnabled);
+        }));
+        test("desktop snapshot supports missing and incompatible target builds without mutating state", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); v.Install(a.Path, a.Hash);
+            v.SetEnabled(a.Hash, true, Build);
+            Check(v.Snapshot(null).Plan is null);
+            var bad = v.Snapshot("99999999");
+            Check(bad.Plan is { IsValid: false } && bad.Inventory.Packages.Single().Enabled && bad.Inventory.Revision == 2);
+            Check(v.Inventory().Revision == 2);
+        }));
+        test("desktop snapshot refuses a changed archive even when not enabled", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); v.Install(a.Path, a.Hash);
+            File.AppendAllText(Path.Combine(dir, "vault", "archives", a.Hash + ".zip"), "changed");
+            Reject(() => v.Snapshot(Build));
+        }));
         test("rollback without previous state rejected", () => Fixture(dir =>
         {
             var v = NewVault(dir); Reject(() => v.Rollback(Build)); Check(v.Inventory().Revision == 0);
