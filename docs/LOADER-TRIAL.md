@@ -73,8 +73,8 @@ metadata. The official build 793 project pins Il2CppInterop 1.5.3.
 Official [BepInBuilds](https://builds.bepinex.dev/projects/bepinex_be)
 build 794 (54792c7) updates Il2CppInterop to CI.1191 and Cpp2IL to CI.1772.
 Prefer a new official candidate trial over modifying generated DLLs.
-The new CI observation job only downloads and hashes build 794; this
-does not enable the candidate or authorize deployment. Require a
+The initial CI observation job only downloaded and hashed build 794; this
+did not enable the candidate or authorize deployment. Require a
 matching independently observed hash, reviewed candidate pin, actual
 loader compilation and rehearsal before any further live test.
 
@@ -89,3 +89,46 @@ A fresh preparation and adapter compilation are required; do not reuse
 an old 793 stage for installation. Recovery still accepts an intact
 already-recorded 793 journal and stage. The product version remains
 0.10.0 while the actual runtime remains unverified.
+
+## Loader-only trial 003 and diagnostic-only trial 004
+
+On developer Steam build 27471280, official BepInEx 794 completed fresh
+interop generation and reported **Chainloader startup complete** with zero
+plugins. The developer confirmed that the normal main menu appeared. The
+post-launch full byte/directory inventory compared unchanged after journal
+recovery. This verifies loader startup and main-menu appearance on the
+observed installation only; it does not verify gameplay, save compatibility,
+or callback stability. The prior missing-CoreModule error did not recur.
+The exact upstream cause is still not proven for this game.
+
+The next separate trial uses the same reviewed stage containing the actual
+compiled SCSE diagnostic adapter and the three explicitly allowed diagnostic
+assemblies. Use a new session with a fresh verified save snapshot and compare
+against the pre-003 snapshot (allow only Player.log and Player-prev.log
+changes). The game and Steam update activity must be stopped during
+installation/recovery, Steam Cloud disabled, and no world opened.
+
+```powershell
+dotnet run --project src/SCMM.Cli -c Release --no-build -- trial-rehearse-diagnostic "$stage"
+dotnet run --project src/SCMM.Cli -c Release --no-build -- trial-install-diagnostic "$gameDir" compatibility/builds.json "$stage" "$inventory" "$saveDir" "$snapshot" "$session" --confirm-diagnostic-only
+```
+
+The diagnostic trial uses journal schema 2 (schema 1 remains recoverable).
+All three diagnostics are included in the private payload and verified
+against the stage before moving any root. No new game roots are introduced;
+the BepInEx root contains both the loader and the diagnostic assemblies. No
+Unity or construction hook, mod lifecycle, custom UI, save write, or third
+party plugin is activated by the SCSE adapter. It emits a single structured
+preflight record and logs its disabled status. All loader-generated data and
+SCSE files are quarantined using the same recovery command after the trial.
+
+```powershell
+dotnet run --project src/SCMM.Cli -c Release --no-build -- trial-recover "$session"
+$log = Join-Path $session 'quarantine/BepInEx/LogOutput.log'
+dotnet run --project src/SCMM.Cli -c Release --no-build -- verify-runtime-evidence "$stage" "$gameDir" compatibility/builds.json "$log"
+```
+
+Verify the log from this single launch, the full installation comparison,
+menu appearance, and any non-log save differences. A matching diagnostic
+record does not enable runtime features. Keep the journal, stage, backups,
+and generated game assemblies private.

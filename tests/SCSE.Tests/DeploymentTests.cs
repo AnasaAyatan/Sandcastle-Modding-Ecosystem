@@ -76,6 +76,36 @@ internal static class DeploymentTests
                 Check(!Directory.Exists(Path.Combine(payload, "BepInEx", "plugins", "SCSE")));
                 Check(Directory.GetFiles(payload, "*", SearchOption.AllDirectories).Length == loaderNames.Length);
             }));
+        test("diagnostic trial adds only the three staged diagnostic assemblies and quarantines them", () =>
+            Fixture((zip, plugins, stage, target, hash) =>
+            {
+                var candidate = DiagnosticStage.Create(zip, hash, plugins, stage);
+                var parent = Path.GetDirectoryName(target)!;
+                var payload = Directory.CreateDirectory(Path.Combine(parent, "payload")).FullName;
+                var quarantine = Directory.CreateDirectory(Path.Combine(parent, "quarantine")).FullName;
+                var sentinel = Path.Combine(target, "original.txt");
+                File.WriteAllText(sentinel, "preserve");
+                RuntimeLoaderTrial.PreparePayload(stage, payload, candidate, includeDiagnostic: true);
+                var roots = RuntimeLoaderTrial.Roots(candidate);
+                Check(Directory.GetFiles(payload, "*", SearchOption.AllDirectories).Length == loaderNames.Length + pluginNames.Length);
+                RuntimeLoaderTrial.InstallRoots(target, payload, roots);
+                foreach (var name in pluginNames)
+                    Check(File.ReadAllText(Path.Combine(target, "BepInEx", "plugins", "SCSE", name)) == "fake diagnostic " + name);
+                RuntimeLoaderTrial.RecoverRoots(target, payload, quarantine, roots);
+                RuntimeLoaderTrial.RecoverRoots(target, payload, quarantine, roots);
+                Check(Directory.GetFileSystemEntries(target).SequenceEqual(new[] { sentinel }));
+                foreach (var name in pluginNames)
+                    Check(File.ReadAllText(Path.Combine(quarantine, "BepInEx", "plugins", "SCSE", name)) == "fake diagnostic " + name);
+            }));
+        test("diagnostic trial rejects changed diagnostic bytes before moving any roots", () =>
+            Fixture((zip, plugins, stage, target, hash) =>
+            {
+                var candidate = DiagnosticStage.Create(zip, hash, plugins, stage);
+                var payload = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(target)!, "payload")).FullName;
+                File.AppendAllText(Path.Combine(stage, "diagnostic", "BepInEx", "plugins", "SCSE", pluginNames[0]), "tampered");
+                Reject(() => RuntimeLoaderTrial.PreparePayload(stage, payload, candidate, includeDiagnostic: true));
+                Check(!Directory.EnumerateFileSystemEntries(target).Any());
+            }));
         test("real-trial root move and quarantine preserve original and generated files", () =>
             Fixture((zip, plugins, stage, target, hash) =>
             {

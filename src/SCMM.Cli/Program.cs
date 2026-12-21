@@ -189,6 +189,19 @@ try
                 ScseInstalled = false, RuntimeEnabled = false }, new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
+        case ["trial-install-diagnostic", var game, var catalog, var stage, var inventory, var save, var snapshot, var session, "--confirm-diagnostic-only"]:
+        {
+            var directory = RuntimeLoaderTrial.Install(game, catalog, stage, inventory, save, snapshot, session, includeDiagnostic: true);
+            Console.WriteLine(JsonSerializer.Serialize(new { State = "loader-and-diagnostic-installed-no-launch", Session = directory,
+                ScseInstalled = true, GameplayModsEnabled = false, RuntimeEnabled = false }, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["trial-rehearse-diagnostic", var stage]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { PayloadFiles = RuntimeLoaderTrial.Rehearse(stage, includeDiagnostic: true),
+                State = "synthetic-diagnostic-rehearsal-recovered", RuntimeEnabled = false }));
+            return 0;
+        }
         case ["trial-rehearse-loader", var stage]:
         {
             Console.WriteLine(JsonSerializer.Serialize(new { LoaderFiles = RuntimeLoaderTrial.Rehearse(stage),
@@ -361,6 +374,8 @@ try
             Console.WriteLine("save-recover <snapshot-directory> <new-offline-recovery-directory>");
             Console.WriteLine("trial-install-loader <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-loader-only");
             Console.WriteLine("trial-rehearse-loader <stage>");
+            Console.WriteLine("trial-install-diagnostic <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-diagnostic-only");
+            Console.WriteLine("trial-rehearse-diagnostic <stage>");
             Console.WriteLine("trial-recover <session>");
             Console.WriteLine("loader-candidate");
             Console.WriteLine("runtime-inventory-capture <steam-game-directory> <catalog-json> <stage> <new-inventory-json>");

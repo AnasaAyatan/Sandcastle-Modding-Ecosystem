@@ -9,7 +9,7 @@ public sealed record LoaderTrialJournal(int SchemaVersion, string Game, string S
     string Inventory, string StageDigest, string InventoryDigest, string CatalogDigest, string[] Roots);
 
 /// <summary>
-/// Developer-only, additive loader trial. Never launches the game, installs SCSE,
+/// Developer-only, additive loader or diagnostic trial. Never launches the game, activates gameplay mods,
 /// alters saves, deletes files, or replaces an existing root. Recovery quarantines
 /// only roots successfully moved out of the private prepared payload.
 /// </summary>
@@ -69,7 +69,7 @@ public static class RuntimeLoaderTrial
     }
 
     public static string Install(string game, string catalog, string stage, string inventory,
-        string saveSource, string snapshot, string session)
+        string saveSource, string snapshot, string session, bool includeDiagnostic = false)
     {
         Closed();
         game = Full(game); stage = Full(stage); catalog = Full(catalog); inventory = Full(inventory); session = Full(session);
@@ -82,7 +82,7 @@ public static class RuntimeLoaderTrial
         if (!DiagnosticStage.Plan(stage, game).NoCollisions || !RuntimeInventory.Compare(game, catalog, inventory).Unchanged)
             throw new InvalidDataException("Installation differs from prepared baseline or has loader collisions.");
         SaveProtection.VerifyCurrent(saveSource, snapshot);
-        var journal = new LoaderTrialJournal(1, game, stage, catalog, inventory,
+        var journal = new LoaderTrialJournal(includeDiagnostic ? 2 : 1, game, stage, catalog, inventory,
             Digest(Path.Combine(stage, "deployment.json")), Digest(inventory), Digest(catalog), roots);
         Directory.CreateDirectory(session);
         DiagnosticStage.CheckAncestors(session);
@@ -90,7 +90,7 @@ public static class RuntimeLoaderTrial
         var payload = Path.Combine(session, PayloadName);
         Directory.CreateDirectory(payload);
         Directory.CreateDirectory(Path.Combine(session, QuarantineName));
-        PreparePayload(stage, payload, candidate);
+        PreparePayload(stage, payload, candidate, includeDiagnostic);
         // Journal durable before the first game mutation. A missing journal means no install was started.
         using (var output = new FileStream(Path.Combine(session, JournalName), FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
@@ -102,13 +102,13 @@ public static class RuntimeLoaderTrial
         SaveProtection.VerifyCurrent(saveSource, snapshot);
         if (!DiagnosticStage.Plan(stage, game).NoCollisions || !RuntimeInventory.Compare(game, catalog, inventory).Unchanged)
             throw new InvalidDataException("Game changed after trial preparation.");
-        VerifyPayload(payload, candidate);
+        VerifyPayload(payload, candidate, includeDiagnostic);
         InstallRoots(game, payload, roots);
         return session;
     }
 
     // Genuine-loader integration check in a new synthetic target, never an existing game.
-    public static int Rehearse(string stage)
+    public static int Rehearse(string stage, bool includeDiagnostic = false)
     {
         var candidate = ObservedStage(stage);
         var root = Path.Combine(Path.GetTempPath(), "scmm-trial-rehearsal-" + Guid.NewGuid().ToString("N"));
@@ -121,9 +121,12 @@ public static class RuntimeLoaderTrial
             var quarantine = Directory.CreateDirectory(Path.Combine(root, QuarantineName)).FullName;
             var sentinel = Path.Combine(target, "original-fixture.txt");
             File.WriteAllText(sentinel, "original fixture");
-            PreparePayload(stage, payload, candidate);
+            PreparePayload(stage, payload, candidate, includeDiagnostic);
             var roots = Roots(candidate);
             InstallRoots(target, payload, roots);
+            var diagnostic = Path.Combine(target, "BepInEx", "plugins", "SCSE");
+            if (Directory.Exists(diagnostic) != includeDiagnostic)
+                throw new InvalidDataException("Trial diagnostic phase differs from requested payload.");
             var generated = Path.Combine(target, "BepInEx", "trial-generated-fixture.txt");
             using (var output = new FileStream(generated, FileMode.CreateNew, FileAccess.Write))
                 output.WriteByte(42);
@@ -133,29 +136,34 @@ public static class RuntimeLoaderTrial
                 File.ReadAllText(sentinel) != "original fixture" ||
                 !File.ReadAllBytes(Path.Combine(quarantine, "BepInEx", "trial-generated-fixture.txt")).SequenceEqual(new byte[] { 42 }))
                 throw new InvalidDataException("Trial rehearsal failed to preserve originals or generated data.");
-            return candidate.Files.Count(f => f.Phase == "loader");
+            VerifyPayload(quarantine, candidate, includeDiagnostic, generatedFixture: true);
+            return SelectedFiles(candidate, includeDiagnostic).Count();
         }
         finally { Directory.Delete(root, true); }
     }
 
-    internal static void PreparePayload(string stage, string payload, DeploymentStage candidate)
+    private static IEnumerable<DeploymentFile> SelectedFiles(DeploymentStage candidate, bool includeDiagnostic) =>
+        candidate.Files.Where(f => f.Phase == "loader" || (includeDiagnostic && f.Phase == "diagnostic"));
+
+    internal static void PreparePayload(string stage, string payload, DeploymentStage candidate, bool includeDiagnostic = false)
     {
-        foreach (var f in candidate.Files.Where(f => f.Phase == "loader"))
+        foreach (var f in SelectedFiles(candidate, includeDiagnostic))
         {
             var destination = DiagnosticStage.Combine(payload, f.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            using var input = DiagnosticStage.OpenRead(DiagnosticStage.Combine(stage, "loader/" + f.Path), f.Bytes, true);
+            using var input = DiagnosticStage.OpenRead(DiagnosticStage.Combine(stage, f.Phase + "/" + f.Path), f.Bytes, true);
             using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             input.CopyTo(output);
             output.Flush(true);
         }
-        VerifyPayload(payload, candidate);
+        VerifyPayload(payload, candidate, includeDiagnostic);
     }
 
-    private static void VerifyPayload(string payload, DeploymentStage candidate)
+    private static void VerifyPayload(string payload, DeploymentStage candidate, bool includeDiagnostic, bool generatedFixture = false)
     {
-        var expected = candidate.Files.Where(f => f.Phase == "loader").ToArray();
+        var expected = SelectedFiles(candidate, includeDiagnostic).ToArray();
         if (!DiagnosticStage.WalkRegular(payload).Select(p => Path.GetRelativePath(payload, p).Replace(Path.DirectorySeparatorChar, '/'))
+            .Where(p => !generatedFixture || p != "BepInEx/trial-generated-fixture.txt")
             .ToHashSet(StringComparer.Ordinal).SetEquals(expected.Select(f => f.Path)))
             throw new InvalidDataException("Private loader payload differs from stage.");
         foreach (var f in expected)
@@ -198,7 +206,7 @@ public static class RuntimeLoaderTrial
 
     private static void ValidateJournal(LoaderTrialJournal journal, string session)
     {
-        if (journal.SchemaVersion != 1 || journal.Game != Full(journal.Game) || journal.Stage != Full(journal.Stage) ||
+        if (journal.SchemaVersion is not (1 or 2) || journal.Game != Full(journal.Game) || journal.Stage != Full(journal.Stage) ||
             journal.Catalog != Full(journal.Catalog) || journal.Inventory != Full(journal.Inventory))
             throw new InvalidDataException("Invalid trial journal.");
         CheckSession(session, journal.Game);

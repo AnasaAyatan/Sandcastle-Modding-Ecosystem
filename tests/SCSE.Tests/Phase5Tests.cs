@@ -128,6 +128,15 @@ internal static class Phase5Tests
                 Check(File.ReadAllText(Path.Combine(source, "world.sav")) == "inert synthetic save");
                 File.Delete(Path.Combine(game, "unknown.txt")); // synthetic fixture only
                 Check(RuntimeLoaderTrial.Recover(session).Unchanged);
+                var diagnosticSession = Path.Combine(root, "diagnostic-trial");
+                RuntimeLoaderTrial.Install(game, catalog, realStage, inventory, source, snapshot, diagnosticSession, includeDiagnostic: true);
+                var pluginDir = Path.Combine(game, "BepInEx", "plugins", "SCSE");
+                Check(Directory.GetFiles(pluginDir).Length == 3);
+                Check(File.Exists(Path.Combine(pluginDir, "SCSE.BepInEx.dll")));
+                Check(JsonDocument.Parse(File.ReadAllText(Path.Combine(diagnosticSession, "trial.json"))).RootElement.GetProperty("SchemaVersion").GetInt32() == 2);
+                Check(RuntimeLoaderTrial.Recover(diagnosticSession).Unchanged);
+                Check(File.Exists(Path.Combine(diagnosticSession, "quarantine", "BepInEx", "plugins", "SCSE", "SCSE.BepInEx.dll")));
+                Check(RuntimeLoaderTrial.Recover(diagnosticSession).Unchanged);
             }));
         test("reviewed loader descriptor selects 794 and retires 793 for new trials", () =>
         {

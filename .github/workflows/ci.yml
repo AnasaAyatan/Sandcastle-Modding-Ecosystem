@@ -91,6 +91,9 @@ jobs:
           dotnet run --project src/SCMM.Cli -c Release --no-build -- trial-rehearse-loader "$stage"
           if ($LASTEXITCODE -ne 0) { throw 'Actual loader root-move/quarantine rehearsal failed.' }
           Write-Host 'ACTUAL LOADER TRIAL RECOVERY REHEARSAL VERIFIED (NO GAME)'
+          dotnet run --project src/SCMM.Cli -c Release --no-build -- trial-rehearse-diagnostic "$stage"
+          if ($LASTEXITCODE -ne 0) { throw 'Actual diagnostic root-move/quarantine rehearsal failed.' }
+          Write-Host 'ACTUAL DIAGNOSTIC TRIAL RECOVERY REHEARSAL VERIFIED (NO GAME)'
           $env:SCMM_TEST_OBSERVED_STAGE = $stage
           dotnet run --project tests/SCSE.Tests/SCSE.Tests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Genuine loader trial integration tests failed.' }
