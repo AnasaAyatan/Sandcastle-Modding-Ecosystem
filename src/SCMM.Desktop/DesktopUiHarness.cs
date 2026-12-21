@@ -226,6 +226,8 @@ internal sealed partial class ManagerWindow
         Check("incorrect ZIP hash rejected through import button", script.Errors.Count == 1 &&
             PackageVault.Open(vault).Inventory().Packages.Count == 0);
         script.Errors.Clear();
+        // The revision-aware UI invalidates its snapshot after failed writes.
+        await ClickButton(1, "Refresh");
         digest.Text = hash;
         script.Files.Enqueue(zip); script.Answers.Enqueue(true);
         await ClickButton(1, "Import ZIP…");

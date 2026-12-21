@@ -390,6 +390,7 @@ internal sealed partial class ManagerWindow : Form
     private void Import()
     {
         if (openedVault is null) { Problem("Open or create an offline vault first."); return; }
+        if (displayedRevision is null) { Problem("Refresh the vault before importing."); return; }
         var hash = digest.Text.Trim();
         if (hash.Length != 64 || !hash.All(Uri.IsHexDigit)) { Problem("Enter the expected 64-character SHA-256 first."); return; }
         var archive = PickFile("Mod ZIP archive (*.zip)|*.zip");
