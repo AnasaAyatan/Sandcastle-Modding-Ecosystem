@@ -40,3 +40,11 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) "scripts/Prepare-RuntimeDiagnostic.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -ne 0) { $errors | Format-List | Out-String | Write-Host; throw "PowerShell parse errors." }
+
+  runtime-preparation-guards:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise preparation path safety under Windows PowerShell
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-RuntimePreparationPaths.ps1

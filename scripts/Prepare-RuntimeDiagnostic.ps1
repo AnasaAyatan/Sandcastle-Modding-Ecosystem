@@ -14,21 +14,7 @@ $url = 'https://builds.bepinex.dev/projects/bepinex_be/793/BepInEx-Unity.IL2CPP-
 function Check-Closed {
     if (Get-Process Sandcastle -ErrorAction SilentlyContinue) { throw 'Close Sandcastle first.' }
 }
-function Check-LocalParent([string]$Path) {
-    $dir = Get-Item -LiteralPath $Path -Force
-    while ($null -ne $dir) {
-        if (!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe preparation directory.' }
-        if ($dir.Name -ieq 'steamapps' -or
-            ($dir.Name -ieq 'Sandcastle' -and $null -ne $dir.Parent -and $dir.Parent.Name -ieq 'BubblebirdStudio') -or
-            (Test-Path -LiteralPath (Join-Path $dir.FullName 'Sandcastle.exe')) -or
-            (Test-Path -LiteralPath (Join-Path $dir.FullName 'UnityPlayer.dll')) -or
-            (Test-Path -LiteralPath (Join-Path $dir.FullName 'scmm-save.json')) -or
-            (Test-Path -LiteralPath (Join-Path $dir.FullName '.scmm-vault')) -or
-            (Test-Path -LiteralPath (Join-Path $dir.FullName '.scmm-lab')) -or
-            (Test-Path -LiteralPath (Join-Path $dir.FullName '.scmm-catalog'))) { throw 'Preparation must be outside protected folders.' }
-        $dir = $dir.Parent
-    }
-}
+. (Join-Path $PSScriptRoot 'RuntimePreparation.Paths.ps1')
 function Invoke-Cli([string[]]$Command) {
     & dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- @Command
     if ($LASTEXITCODE -ne 0) { throw "CLI rejected operation: $($Command[0]). Stop and inspect." }
