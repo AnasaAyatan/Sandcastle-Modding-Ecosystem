@@ -1,4 +1,4 @@
-# Phase 5.1: diagnostic deployment rehearsal
+# Phase 5.2: diagnostic deployment laboratory
 
 The first real BepInEx/SCSE compilation and current-file probe succeeded for
 the observed Sandcastle build 27471280. There has not been a game launch
@@ -29,7 +29,7 @@ The two phases are separated so a future loader-only smoke test does not
 implicitly deploy SCSE. Rechecking verifies all recorded files and rejects
 unlisted files, altered bytes, malformed metadata and links. A failed
 stage may leave an incomplete local folder; never reuse it. Inspect
-requires the current product version.
+accepts the reviewed 0.5.1 and 0.5.2 stage metadata versions for offline inspection only.
 
 ```powershell
 $hash = "5B63D7D0E92A2448CCD13B738FF95FF1CC1026C6D718555D4DF8E6C824953AC4"
@@ -55,10 +55,45 @@ Rehearsal uses a fresh temporary directory with a synthetic original file.
 It copies the stage into that directory without executing any bytes,
 checks each added file, removes them, and verifies the original survives
 unchanged. Temporary test data is removed at the end. It does NOT implement
-actual installation, crash recovery, or rollback of generated BepInEx
+actual installation, persistent recovery, or rollback of generated BepInEx
 files in a real game directory. The local manifest is not signed and
 does not protect against a hostile local writer. The stage is local-only,
 ignored by Git, and not suitable as a release artifact.
+
+## Persistent synthetic transaction laboratory
+
+Phase 5.2 adds a separate local lab with a synthetic original file. It records the
+reviewed stage manifest and transaction state before copying files, writes each
+file to a flushed temporary file, publishes without overwriting existing files,
+and checkpoints state by replacing the journal. Loader and diagnostics are
+separate steps. The lab is deliberately not a game directory and does not load
+or execute any staged binary.
+
+```powershell
+$lab = "local/deployment-lab-$([guid]::NewGuid())"
+dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- lab-init "$stage" "$lab"
+dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- lab-install "$lab" "$stage" loader
+dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- lab-status "$lab"
+dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- lab-install "$lab" "$stage" diagnostic
+dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- lab-recover "$lab"
+dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- lab-status "$lab"
+```
+
+Stop if any command exits nonzero. If a process is interrupted, reopen the
+same lab with status/recover; recovery uses the journal, not the original
+stage. Automated tests inject failures in loader copy, diagnostics copy and
+rollback, reopening the journal after each interruption. Unrecognized files,
+modified recorded payloads, corrupted journals, sentinel changes and invalid
+phase transitions fail closed. A reserved partial-copy file is removable
+only in an interrupted transaction.
+
+The lab is a process-interruption model for cooperative local tools, not a
+security boundary against hostile local changes. It does not establish
+power-loss durability, recover corrupted journal data, handle files generated
+by a real loader run, or authorize installing into Steam. All reports retain
+RuntimeEnabled=false and InstallAuthorized=false. A future real-game installer
+requires separate review, authorization and validation. Keep the lab local
+and out of the source/release tree.
 
 ## Gates before installation
 

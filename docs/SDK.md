@@ -1,6 +1,6 @@
 # Draft SDK and mod profiles
 
-The unified product is 0.5.1; the provisional API remains 0.1.0. Both SCSE and SCMM
+The unified product is 0.5.2; the provisional API remains 0.1.0. Both SCSE and SCMM
 share the product version. API versions describe the contract independently.
 
 ## Lifecycle contract
