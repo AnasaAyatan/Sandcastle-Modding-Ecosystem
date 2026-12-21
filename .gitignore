@@ -29,3 +29,8 @@ Sandcastle-Audit-*.json
 *.pfx
 *.pem
 .env
+# SCMM private save copies (keep out of source and release artifacts)
+**/scmm-save-*/
+**/scmm-recovered-*/
+**/.scmm-save-partial-*/
+**/.scmm-recovery-partial-*/

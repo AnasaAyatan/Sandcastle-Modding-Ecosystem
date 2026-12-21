@@ -122,6 +122,7 @@ public sealed class PackageVault
             if (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("Vault path traverses a reparse point.");
             if (WorkspaceSafety.IsKnownSaveDirectory(current) ||
+                File.Exists(Path.Combine(current.FullName, SaveProtection.ManifestName)) ||
                 string.Equals(current.Name, "steamapps", StringComparison.OrdinalIgnoreCase) ||
                 File.Exists(Path.Combine(current.FullName, "Sandcastle.exe")) ||
                 File.Exists(Path.Combine(current.FullName, "UnityPlayer.dll")) ||
@@ -311,6 +312,28 @@ public sealed class PackageVault
         var inventory = InventoryFromState(current);
         return new VaultSnapshot(inventory, string.IsNullOrWhiteSpace(build)
             ? null : ValidateSelection(current.Enabled, build, current.Active));
+    }
+
+    public SavePlanContext CaptureSavePlan(string build, long? expectedRevision = null)
+    {
+        using var guard = Lock();
+        var current = ReadState(_state);
+        RequireRevision(current, expectedRevision);
+        var packages = current.Enabled.Select(ReadPackage).ToArray();
+        var plan = DependencyPlanner.Plan(packages.Select(p => p.Manifest), build, SdkInfo.ApiVersion);
+        RequireValid(plan);
+        var mods = plan.Order.Select(id =>
+        {
+            var package = packages.Single(p => p.Manifest.Id == id);
+            // Hash only canonical effective configuration, not the raw plaintext values in the save manifest.
+            var values = EffectiveValues(current.Active, package).OrderBy(s => s.Definition.Key, StringComparer.Ordinal)
+                .Select(s => new { key = s.Definition.Key, value = s.Value }).ToArray();
+            var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(values)));
+            return new PlannedMod(id, package.Manifest.Version, package.ArchiveSha256, digest);
+        }).ToArray();
+        var context = new SavePlanContext(build, SdkInfo.ApiVersion, current.ActiveProfile, current.Revision, mods);
+        SaveProtection.ValidatePlan(context);
+        return context;
     }
 
     private VaultInventory InventoryFromState(VaultState current)

@@ -1,4 +1,4 @@
-# SCMM standalone Windows development preview — v0.8.0
+# SCMM standalone Windows development preview — v0.9.0
 
 SCMM.Desktop is an original WinForms application targeting .NET 10 on Windows.
 It calls the same offline package, compatibility and recovery services as the
@@ -14,7 +14,7 @@ dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build 
 dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build
 ```
 
-Self-test constructs the window without displaying it and checks the five
+Self-test constructs the window without displaying it and checks the six
 tabs, bundled baseline and initial empty state. It does not test appearance,
 interactive events or screen scaling. Phase 6.1 additionally supplies a
 scripted WinForms event suite. Run:
@@ -23,7 +23,7 @@ scripted WinForms event suite. Run:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-Desktop.ps1
 ```
 
-This starts the actual window and drives 42 checks in the WinForms message
+This starts the actual window and drives 51 checks in the WinForms message
 loop with programmatic button clicks, using scripted answers in place of native
 dialogs and real backend services. It creates only a fresh GUID-named
 temporary workspace with a fictional Steam installation, an original fixture
@@ -98,6 +98,17 @@ the editor. Reset package settings clears all overrides for that exact digest
 in the active profile after confirmation. No scripts or native code are run.
 See [the declaration format](MOD-SETTINGS.md).
 
+## Save protection
+
+Close Sandcastle and finish Steam Cloud synchronization before copying.
+Choose the observed BubblebirdStudio/Sandcastle save folder and optionally
+record the current offline vault profile and planning build. Create snapshot
+asks for a separate parent and creates a fresh child only. Verify confirms
+the inventory and SHA-256; Compare offline plan reports changes in selected
+mod identities, settings, load order, build or API. Recover to new folder
+creates a separate byte-verified copy, never overwriting live saves.
+See [save protection](SAVE-PROTECTION.md) for limitations and CLI examples.
+
 ## Recovery lab
 
 Choose the Phase 5.2 synthetic deployment lab directory; Inspect journal
@@ -110,7 +121,7 @@ are read or modified by recovery. It is not a real-game uninstall feature.
 
 No game launch, third-party code execution, runtime enablement, live game
 hooks, automatic online mod downloads or updates, Nexus integration, runtime application of mod settings,
-game-save management or in-game UI in this preview. The package vault stores named offline selections with one previous whole-vault revision, not a full backup system.
+live save overwrite or in-game UI in this preview. The package vault stores named offline selections with one previous whole-vault revision, not a full backup system.
 Desktop UI usability, accessibility and scaling require manual review.
 The original SDK and eventual mod remain one unified version and distribution;
 no release is being published at this milestone.

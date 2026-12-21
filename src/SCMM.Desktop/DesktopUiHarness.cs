@@ -85,7 +85,7 @@ internal static class DesktopUiHarness
 // Windows message loop is running. Only dialogs are scripted; no backend service is mocked.
 internal sealed partial class ManagerWindow
 {
-    internal const int ExpectedUiChecks = 42;
+    internal const int ExpectedUiChecks = 51;
     private const string TestSettings = """
         {"schemaVersion":1,"settings":[
         {"key":"enabled","label":"Enabled","kind":"boolean","default":"true"},
@@ -393,6 +393,41 @@ internal sealed partial class ManagerWindow
         script.Answers.Enqueue(true); await ClickButton(1, "Rollback vault");
         Check("rollback restores settings from previous vault revision", Completed() && Value("limit", hash) == "25" &&
             Value("mode", hash) == "fast" && script.Consumed && script.Errors.Count == 0);
+        var saveFixture = Path.Combine(root, "BubblebirdStudio", "Sandcastle");
+        Directory.CreateDirectory(Path.Combine(saveFixture, "worlds"));
+        File.WriteAllText(Path.Combine(saveFixture, "worlds", "castle.sav"), "synthetic world");
+        script.Folders.Enqueue(saveFixture); await ClickButton(5, "Browse source…");
+        Check("save source browse selects synthetic save directory", saveSource.Text == saveFixture);
+        includeSavePlan.Checked = true;
+        script.Folders.Enqueue(root); script.Answers.Enqueue(false);
+        await ClickButton(5, "Create snapshot…");
+        Check("cancel snapshot leaves source untouched", snapshotPath.Text == "" && Directory.GetDirectories(root, "scmm-save-*").Length == 0);
+        script.Folders.Enqueue(root); script.Answers.Enqueue(true);
+        await ClickButton(5, "Create snapshot…");
+        string snapshot = snapshotPath.Text;
+        Check("create snapshot button records verified bytes and offline context", Completed() &&
+            SaveProtection.Verify(snapshot).Plan?.Profile == "vanilla" && saveResult.Text.Contains("verified-byte-copy"));
+        await ClickButton(5, "Verify snapshot");
+        Check("verify snapshot button reports byte copy and unknown actual compatibility", Completed() &&
+            saveResult.Text.Contains("Actual save compatibility: unknown"));
+        await ClickButton(5, "Compare offline plan");
+        Check("compare snapshot button reports matching offline plan only", Completed() && saveResult.Text.StartsWith("same-offline-plan"));
+        profilePicker.SelectedItem = "default"; await ClickButton(3, "Switch profile");
+        await ClickButton(5, "Compare offline plan");
+        Check("compare snapshot button warns when selected mod plan changes", Completed() && saveResult.Text.StartsWith("different-offline-plan"));
+        script.Folders.Enqueue(root); script.Answers.Enqueue(false);
+        await ClickButton(5, "Recover to new folder…");
+        Check("cancel save recovery creates no destination", Directory.GetDirectories(root, "scmm-recovered-*").Length == 0);
+        script.Folders.Enqueue(root); script.Answers.Enqueue(true);
+        await ClickButton(5, "Recover to new folder…");
+        var recovered = Directory.GetDirectories(root, "scmm-recovered-*").Single();
+        Check("recover save button creates independent verified offline copy", Completed() &&
+            File.ReadAllText(Path.Combine(recovered, "worlds", "castle.sav")) == "synthetic world" &&
+            File.ReadAllText(Path.Combine(saveFixture, "worlds", "castle.sav")) == "synthetic world");
+        File.AppendAllText(Path.Combine(snapshot, "files", "worlds", "castle.sav"), "tamper");
+        await ClickButton(5, "Verify snapshot");
+        Check("verify button rejects corrupted save snapshot", script.Errors.Count == 1 && script.Consumed);
+        script.Errors.Clear();
     }
 
     private static void WriteEntry(ZipArchive archive, string name, string text)

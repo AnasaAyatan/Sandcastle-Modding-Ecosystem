@@ -120,6 +120,7 @@ public sealed class CatalogCache
             if (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("Cache path traverses a reparse point.");
             if (WorkspaceSafety.IsKnownSaveDirectory(current) ||
+                File.Exists(Path.Combine(current.FullName, SaveProtection.ManifestName)) ||
                 string.Equals(current.Name, "steamapps", StringComparison.OrdinalIgnoreCase) ||
                 File.Exists(Path.Combine(current.FullName, "Sandcastle.exe")) ||
                 File.Exists(Path.Combine(current.FullName, "UnityPlayer.dll")) ||
