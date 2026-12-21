@@ -58,6 +58,14 @@ internal static class DeploymentTests
                 Check(DiagnosticStage.Inspect(stage).Files.Length == result.Files.Length);
                 Check(!result.Files.Any(f => f.Path.Contains("unrelated", StringComparison.Ordinal)));
             }));
+        test("runtime inventory capture rejects synthetic loader stage before writing", () =>
+            Fixture((zip, plugins, stage, target, hash) =>
+            {
+                DiagnosticStage.Create(zip, hash, plugins, stage);
+                var inventory = Path.Combine(target, "inventory.json");
+                Reject(() => RuntimeInventory.Capture(target, "unused.json", stage, inventory));
+                Check(!File.Exists(inventory));
+            }));
         test("stage rejects wrong SHA256 before creating staging directory", () =>
             Fixture((zip, plugins, stage, _, _) =>
             {

@@ -1,0 +1,32 @@
+using System.Security.Cryptography;
+
+namespace Sandcastle.Mods.Runtime;
+
+/// <summary>Stable diagnostic evidence format, not a grant of runtime capability.</summary>
+public static class DiagnosticContract
+{
+    public const int SchemaVersion = 2;
+    public const string EventName = "scse.diagnostic.preflight.v2";
+    public const string ObservedLoaderSha256 = "5B63D7D0E92A2448CCD13B738FF95FF1CC1026C6D718555D4DF8E6C824953AC4";
+    public static IReadOnlyList<string> AssemblyNames { get; } = Array.AsReadOnly(new[]
+    {
+        "SCSE.BepInEx.dll", "SCSE.Runtime.dll", "SCSE.Sdk.dll", "BepInEx.Core.dll", "BepInEx.Unity.IL2CPP.dll"
+    });
+
+    /// <summary>Hash a loaded assembly's on-disk file with APIs supported by the .NET 6 host.</summary>
+    public static string FingerprintAssemblyFile(string path)
+    {
+        if (string.IsNullOrEmpty(path)) throw new InvalidDataException("Assembly location unavailable.");
+        var flags = File.GetAttributes(path);
+        if ((flags & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            throw new InvalidDataException("Expected a regular assembly file.");
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        long length = file.Length;
+        if (length <= 0 || length > 128L * 1024 * 1024) throw new InvalidDataException("Assembly size invalid.");
+        using var sha = SHA256.Create();
+        string digest = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
+        if (file.Length != length || file.Position != length)
+            throw new InvalidDataException("Assembly changed during fingerprinting.");
+        return digest;
+    }
+}

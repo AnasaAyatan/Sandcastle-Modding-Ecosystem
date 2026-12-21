@@ -182,6 +182,25 @@ try
             Console.WriteLine(JsonSerializer.Serialize(SaveProtection.Recover(snapshot, destination), new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
+        case ["runtime-inventory-capture", var game, var catalog, var stage, var destination]:
+        {
+            var m = RuntimeInventory.Capture(game, catalog, stage, destination);
+            Console.WriteLine(JsonSerializer.Serialize(new { m.BuildId, files = m.Files.Length, directories = m.Directories.Length,
+                destination, runtimeEnabled = false, installAuthorized = false }, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["runtime-inventory-compare", var game, var catalog, var baseline]:
+        {
+            var diff = RuntimeInventory.Compare(game, catalog, baseline);
+            Console.WriteLine(JsonSerializer.Serialize(diff, new JsonSerializerOptions { WriteIndented = true }));
+            return diff.Unchanged ? 0 : 2;
+        }
+        case ["verify-runtime-evidence", var stage, var game, var catalog, var log]:
+        {
+            var result = RuntimeEvidence.Verify(stage, game, catalog, log);
+            Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
+            return result.EvidenceMatched ? 0 : 2;
+        }
         case ["stage-diagnostics", var archive, var hash, var pluginDirectory, var stageDirectory]:
         {
             var stage = DiagnosticStage.Create(archive, hash, pluginDirectory, stageDirectory);
@@ -312,6 +331,9 @@ try
             Console.WriteLine("save-verify <snapshot-directory>");
             Console.WriteLine("save-compare <snapshot-directory> <vault-directory> <steam-build-id>");
             Console.WriteLine("save-recover <snapshot-directory> <new-offline-recovery-directory>");
+            Console.WriteLine("runtime-inventory-capture <steam-game-directory> <catalog-json> <stage> <new-inventory-json>");
+            Console.WriteLine("runtime-inventory-compare <steam-game-directory> <catalog-json> <inventory-json>");
+            Console.WriteLine("verify-runtime-evidence <stage-directory> <steam-game-directory> <observation-catalog-json> <single-launch-log>");
             Console.WriteLine("stage-diagnostics <official-loader-zip> <observed-sha256> <built-plugin-directory> <new-stage-directory>");
             Console.WriteLine("inspect-stage <stage-directory>");
             Console.WriteLine("plan-deployment <stage-directory> <existing-target-directory>");

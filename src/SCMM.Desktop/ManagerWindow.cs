@@ -41,6 +41,9 @@ internal sealed partial class ManagerWindow : Form
     private readonly TextBox snapshotPath = Field();
     private readonly TextBox saveResult = Output();
     private readonly CheckBox includeSavePlan = new() { Text = "Record current offline profile and planning build", AutoSize = true };
+    private readonly TextBox diagnosticStagePath = Field();
+    private readonly TextBox diagnosticLogPath = Field();
+    private readonly TextBox diagnosticResult = Output();
     private ModSettingsView? loadedSettings;
     private long? displayedRevision;
     private string? openedVault;
@@ -78,6 +81,7 @@ internal sealed partial class ManagerWindow : Form
         BuildProfilesPage();
         BuildSettingsPage();
         BuildSaveProtectionPage();
+        BuildRuntimeDiagnosticsPage();
         build.TextChanged += (_, _) => planResult.Text = "Target build changed. Check the load plan again.";
         gamePath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
         catalogPath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
@@ -86,7 +90,7 @@ internal sealed partial class ManagerWindow : Form
     }
 
     internal bool VerifyInitialState() =>
-        tabs.TabPages.Count == 6 && openedVault is null && grid.Rows.Count == 0 &&
+        tabs.TabPages.Count == 7 && openedVault is null && grid.Rows.Count == 0 &&
         build.Text.Length == 0 && labPath.Text.Length == 0 && File.Exists(catalogPath.Text);
 
     private static TextBox Field(bool readOnly = false) =>
@@ -433,6 +437,35 @@ internal sealed partial class ManagerWindow : Form
         if (!Confirm($"Recover verified bytes to a new offline folder? Live saves will not be overwritten.{Environment.NewLine}{destination}")) return;
         Run("Recovering verified save copy", () => SaveProtection.Recover(path, destination), ShowSaveReport,
             () => saveResult.Text = "Recovery failed; no new verified destination was published.");
+    }
+
+    private void BuildRuntimeDiagnosticsPage()
+    {
+        var t = Page("Runtime diagnostics");
+        AddRow(t, Caption("Check a single-launch diagnostic log against the reviewed stage and current observed installation. No launch or installation is performed."));
+        PathRow(t, "Reviewed diagnostic stage", diagnosticStagePath, ButtonFor("Browse stage…", () => BrowseFolder(diagnosticStagePath)));
+        PathRow(t, "Single-launch BepInEx log", diagnosticLogPath, ButtonFor("Browse log…", () => BrowseFile(diagnosticLogPath, "Log files (*.log)|*.log|All files (*.*)|*.*")));
+        AddRow(t, Actions(ButtonFor("Verify diagnostic evidence", VerifyDiagnosticEvidence)));
+        AddRow(t, diagnosticResult, fill: true);
+        diagnosticStagePath.TextChanged += (_, _) => diagnosticResult.Clear();
+        diagnosticLogPath.TextChanged += (_, _) => diagnosticResult.Clear();
+        gamePath.TextChanged += (_, _) => diagnosticResult.Clear();
+        catalogPath.TextChanged += (_, _) => diagnosticResult.Clear();
+    }
+
+    private void VerifyDiagnosticEvidence()
+    {
+        string stage = diagnosticStagePath.Text.Trim(), log = diagnosticLogPath.Text.Trim(),
+            game = gamePath.Text.Trim(), catalog = catalogPath.Text.Trim();
+        if (new[] { stage, log, game, catalog }.Any(string.IsNullOrWhiteSpace))
+        { Problem("Choose a stage, log, game folder and observation catalog."); return; }
+        Run("Checking diagnostic evidence", () => RuntimeEvidence.Verify(stage, game, catalog, log), report =>
+        {
+            diagnosticResult.Text = $"{report.Status}{Environment.NewLine}Run: {report.RunId}{Environment.NewLine}" +
+                $"Reported build: {report.BuildId ?? "unknown"}{Environment.NewLine}Recorded UTC: {report.ObservedUtc}{Environment.NewLine}" +
+                string.Join(Environment.NewLine, report.Issues) + Environment.NewLine +
+                "Self-reported evidence only. No runtime or installation approval; save compatibility unknown.";
+        }, () => diagnosticResult.Text = "Diagnostic evidence invalid or unavailable.");
     }
 
     private void BrowseFolder(TextBox destination)

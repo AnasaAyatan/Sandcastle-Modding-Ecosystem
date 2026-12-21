@@ -91,6 +91,12 @@ observed catalog. It never installs Harmony patches, calls Unity gameplay
 types, registers components, reads/writes saves, or loads third-party mods.
 Its own successful invocation would demonstrate only that the entrypoint ran.
 
+## Phase 10: evidence and preparation
+
+See [runtime preparation](RUNTIME-PREPARATION.md) for the current build and
+stage workflow, private installation inventory, and v2 diagnostic evidence.
+The earlier event schema is not accepted by the new evidence verifier.
+
 ## Required next gate
 
 Before actual game launch, confirm the developer/publisher's applicable modding
