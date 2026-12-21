@@ -132,7 +132,7 @@ public static class DiagnosticStage
         return manifest;
     }
 
-    // Both reviewed stage schema revisions are accepted for non-executing lab inspection only.
+    // Reviewed stage schema revisions are accepted for non-executing lab inspection only.
     internal static DeploymentStage ParseManifest(JsonElement element)
     {
         ManifestReader.RejectDuplicateProperties(element);
@@ -140,7 +140,7 @@ public static class DiagnosticStage
         foreach (var item in element.GetProperty("files").EnumerateArray())
             RequireFields(item, "phase", "path", "bytes", "sha256");
         var manifest = element.Deserialize<DeploymentStage>(Json) ?? throw new InvalidDataException("Invalid deployment manifest.");
-        if (manifest.SchemaVersion != 1 || (manifest.ProductVersion != SdkInfo.ProductVersion && manifest.ProductVersion != "0.5.1") ||
+        if (manifest.SchemaVersion != 1 || (manifest.ProductVersion != SdkInfo.ProductVersion && manifest.ProductVersion != "0.5.1" && manifest.ProductVersion != "0.5.2") ||
             PackageInspector.NormalizeHash(manifest.LoaderSha256) != manifest.LoaderSha256 ||
             manifest.Files is null || manifest.Files.Length == 0 || manifest.Files.Length > MaxEntries + PluginNames.Length)
             throw new InvalidDataException("Unexpected deployment manifest metadata.");
@@ -277,13 +277,14 @@ public static class DiagnosticStage
         var info = new DirectoryInfo(root);
         if (info.Parent is null) throw new InvalidDataException("Choose a dedicated local staging directory.");
         for (DirectoryInfo? d = info; d is not null; d = d.Parent)
-            if (string.Equals(d.Name, "steamapps", StringComparison.OrdinalIgnoreCase) ||
+            if (WorkspaceSafety.IsKnownSaveDirectory(d) ||
+                string.Equals(d.Name, "steamapps", StringComparison.OrdinalIgnoreCase) ||
                 File.Exists(Path.Combine(d.FullName, "Sandcastle.exe")) ||
                 File.Exists(Path.Combine(d.FullName, "UnityPlayer.dll")) ||
                 File.Exists(Path.Combine(d.FullName, ".scmm-vault")) ||
                 File.Exists(Path.Combine(d.FullName, ".scmm-catalog")) ||
                 (!string.Equals(d.FullName, root, StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(d.FullName, ".scmm-lab"))))
-                throw new InvalidDataException("Stage must be outside game, Steam, vault, catalog and nested lab directories.");
+                throw new InvalidDataException("Stage must be outside game, Steam, known saves, vault, catalog and nested lab directories.");
         return root;
     }
 

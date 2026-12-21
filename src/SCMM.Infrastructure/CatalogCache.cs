@@ -119,11 +119,15 @@ public sealed class CatalogCache
         {
             if (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("Cache path traverses a reparse point.");
-            if (string.Equals(current.Name, "steamapps", StringComparison.OrdinalIgnoreCase) ||
+            if (WorkspaceSafety.IsKnownSaveDirectory(current) ||
+                string.Equals(current.Name, "steamapps", StringComparison.OrdinalIgnoreCase) ||
                 File.Exists(Path.Combine(current.FullName, "Sandcastle.exe")) ||
                 File.Exists(Path.Combine(current.FullName, "UnityPlayer.dll")) ||
-                File.Exists(Path.Combine(current.FullName, ".scmm-vault")))
-                throw new InvalidDataException("Cache must be outside game, Steam and package vault folders.");
+                File.Exists(Path.Combine(current.FullName, ".scmm-vault")) ||
+                File.Exists(Path.Combine(current.FullName, ".scmm-lab")) ||
+                File.Exists(Path.Combine(current.FullName, "deployment.json")) ||
+                (!string.Equals(current.FullName, _root, StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(current.FullName, ".scmm-catalog"))))
+                throw new InvalidDataException("Cache must be outside game, Steam, known saves and other SCMM workspace directories.");
         }
     }
 
