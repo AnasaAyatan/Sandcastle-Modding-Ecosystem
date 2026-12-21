@@ -110,7 +110,7 @@ internal sealed partial class ManagerWindow
         }
     }
 
-    private async Task Click(int tab, string caption, int occurrence = 0)
+    private async Task ClickButton(int tab, string caption, int occurrence = 0)
     {
         if (busy) throw new InvalidOperationException("Unexpected busy state.");
         tabs.SelectedIndex = tab;
@@ -167,11 +167,11 @@ internal sealed partial class ManagerWindow
         var before = Directory.GetFiles(steam, "*", SearchOption.AllDirectories)
             .ToDictionary(p => p, p => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p))));
         script.Folders.Enqueue(game);
-        await Click(0, "Browse…");
+        await ClickButton(0, "Browse…");
         script.Files.Enqueue(catalog);
-        await Click(0, "Browse…", 1);
+        await ClickButton(0, "Browse…", 1);
         Check("browse buttons populate chosen synthetic paths", gamePath.Text == game && catalogPath.Text == catalog);
-        await Click(0, "Probe installation");
+        await ClickButton(0, "Probe installation");
         Check("probe button reports observed match without enabling runtime",
             Completed() && build.Text == TestBuild && probeResult.Text.Contains("Baseline matches: True", StringComparison.Ordinal) &&
             probeResult.Text.Contains("Runtime enabled: False", StringComparison.Ordinal));
@@ -180,7 +180,7 @@ internal sealed partial class ManagerWindow
             before.All(x => File.Exists(x.Key) && Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(x.Key))) == x.Value));
 
         File.WriteAllText(acf, FixtureManifest.Replace(TestBuild, "99999999", StringComparison.Ordinal));
-        await Click(0, "Probe installation");
+        await ClickButton(0, "Probe installation");
         Check("unknown build clears planning target", build.Text == "" && probeResult.Text.Contains("Baseline matches: False", StringComparison.Ordinal));
         File.WriteAllText(acf, FixtureManifest);
 
@@ -197,16 +197,16 @@ internal sealed partial class ManagerWindow
             using var pub = SignedCatalog.ReadPublicKey(File.ReadAllText(keyPath));
             CatalogCache.Initialize(cachePath, pub).Import(SignedCatalog.Seal(payload, signer, now), pub, now);
             script.Folders.Enqueue(cachePath); script.Files.Enqueue(keyPath);
-            await Click(0, "Probe with signed cache…");
+            await ClickButton(0, "Probe with signed cache…");
             Check("signed cache probe button authenticates and fills target",
                 Completed() && build.Text == TestBuild && probeResult.Text.Contains("Authenticated local cache", StringComparison.Ordinal));
         }
 
         script.Folders.Enqueue(root); script.Answers.Enqueue(false);
-        await Click(1, "New vault…");
+        await ClickButton(1, "New vault…");
         Check("cancel new vault leaves workspace unchanged", openedVault is null && Directory.GetDirectories(root, "scmm-vault-*").Length == 0);
         script.Folders.Enqueue(root); script.Answers.Enqueue(true);
-        await Click(1, "New vault…");
+        await ClickButton(1, "New vault…");
         var vault = openedVault ?? throw new InvalidOperationException("Vault not created.");
         Check("create vault button displays fresh inventory", Completed() && grid.Rows.Count == 0 &&
             PackageVault.Open(vault).Inventory().Revision == 0 && vaultPath.Text == vault);
@@ -222,35 +222,35 @@ internal sealed partial class ManagerWindow
         string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip)));
         digest.Text = new string('0', 64);
         script.Files.Enqueue(zip); script.Answers.Enqueue(true);
-        await Click(1, "Import ZIP…");
+        await ClickButton(1, "Import ZIP…");
         Check("incorrect ZIP hash rejected through import button", script.Errors.Count == 1 &&
             PackageVault.Open(vault).Inventory().Packages.Count == 0);
         script.Errors.Clear();
         digest.Text = hash;
         script.Files.Enqueue(zip); script.Answers.Enqueue(true);
-        await Click(1, "Import ZIP…");
+        await ClickButton(1, "Import ZIP…");
         Check("import button stores disabled package and displays it", Completed() && OneMod(false));
-        SelectOnly(); await Click(1, "Enable");
+        SelectOnly(); await ClickButton(1, "Enable");
         Check("enable button commits selection and displays load order", Completed() && OneMod(true) &&
             planResult.Text.Contains("example.ui", StringComparison.Ordinal) && PackageVault.Open(vault).Inventory().Packages.Single().Enabled);
 
         build.Text = "99999999";
-        await Click(1, "Check load plan");
+        await ClickButton(1, "Check load plan");
         Check("load plan button shows incompatible build rejection", Completed() && planResult.Text.StartsWith("Rejected plan:", StringComparison.Ordinal));
         build.Text = TestBuild;
-        SelectOnly(); await Click(1, "Disable");
+        SelectOnly(); await ClickButton(1, "Disable");
         Check("disable button clears selected load plan", Completed() && OneMod(false) && planResult.Text.Contains("(No selected mods)", StringComparison.Ordinal));
-        SelectOnly(); script.Answers.Enqueue(true); await Click(1, "Remove");
+        SelectOnly(); script.Answers.Enqueue(true); await ClickButton(1, "Remove");
         Check("remove button retains archive for offline rollback", Completed() && grid.Rows.Count == 0 &&
             File.Exists(Path.Combine(vault, "archives", hash + ".zip")));
-        script.Answers.Enqueue(true); await Click(1, "Rollback vault");
+        script.Answers.Enqueue(true); await ClickButton(1, "Rollback vault");
         Check("rollback button restores removed package", Completed() && OneMod(false));
-        script.Folders.Enqueue(vault); await Click(1, "Open vault…");
+        script.Folders.Enqueue(vault); await ClickButton(1, "Open vault…");
         Check("open vault button refreshes same persisted inventory", Completed() && OneMod(false) && vaultPath.Text == vault);
         PackageVault.Open(vault).SetEnabled(hash, true, TestBuild);
-        await Click(1, "Refresh");
+        await ClickButton(1, "Refresh");
         Check("refresh button observes external offline revision", Completed() && OneMod(true));
-        script.Answers.Enqueue(true); await Click(1, "Disable all");
+        script.Answers.Enqueue(true); await ClickButton(1, "Disable all");
         Check("disable all button clears offline selection", Completed() && OneMod(false) &&
             PackageVault.Open(vault).Inventory().Packages.All(p => !p.Enabled));
 
@@ -268,15 +268,15 @@ internal sealed partial class ManagerWindow
         DeploymentLab.Create(stage, lab);
         DeploymentLab.Open(lab).Install(stage, "loader");
         DeploymentLab.Open(lab).Install(stage, "diagnostic");
-        script.Folders.Enqueue(lab); await Click(2, "Browse…");
-        await Click(2, "Inspect journal");
+        script.Folders.Enqueue(lab); await ClickButton(2, "Browse…");
+        await ClickButton(2, "Inspect journal");
         Check("inspect journal button displays installed synthetic payload",
             Completed() && labResult.Text.Contains("State: diagnostic-installed", StringComparison.Ordinal));
         script.Answers.Enqueue(false);
-        await Click(2, "Recover lab…");
+        await ClickButton(2, "Recover lab…");
         Check("cancel recovery leaves installed lab intact", DeploymentLab.Open(lab).Status().State == "diagnostic-installed");
         script.Answers.Enqueue(true);
-        await Click(2, "Recover lab…");
+        await ClickButton(2, "Recover lab…");
         var end = DeploymentLab.Open(lab).Status();
         Check("recover button removes synthetic payload and preserves original", Completed() &&
             end.State == "rolled-back" && end.LoaderFiles + end.DiagnosticFiles == 0 && end.OriginalPreserved &&
