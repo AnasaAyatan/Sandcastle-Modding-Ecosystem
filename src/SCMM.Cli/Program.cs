@@ -114,6 +114,31 @@ try
         {
             return PrintPlan(PackageVault.Open(root).Rollback(build));
         }
+        case ["stage-diagnostics", var archive, var hash, var pluginDirectory, var stageDirectory]:
+        {
+            var stage = DiagnosticStage.Create(archive, hash, pluginDirectory, stageDirectory);
+            Console.WriteLine(JsonSerializer.Serialize(new { stage.ProductVersion, stage.LoaderSha256, fileCount = stage.Files.Length,
+                installAuthorized = false, runtimeEnabled = false }, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["inspect-stage", var stageDirectory]:
+        {
+            var stage = DiagnosticStage.Inspect(stageDirectory);
+            Console.WriteLine(JsonSerializer.Serialize(new { stage.ProductVersion, stage.LoaderSha256, fileCount = stage.Files.Length,
+                verified = true, installAuthorized = false, runtimeEnabled = false }, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["plan-deployment", var stageDirectory, var targetDirectory]:
+        {
+            var plan = DiagnosticStage.Plan(stageDirectory, targetDirectory);
+            Console.WriteLine(JsonSerializer.Serialize(plan, new JsonSerializerOptions { WriteIndented = true }));
+            return plan.NoCollisions ? 0 : 2;
+        }
+        case ["rehearse-stage", var stageDirectory]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(DiagnosticStage.Rehearse(stageDirectory), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
         case ["probe-installation", var gameDirectory, var baselinePath]:
             return PrintProbe(gameDirectory, CatalogCache.ReadBounded(baselinePath, SignedCatalog.MaxPayloadBytes));
         case ["probe-installation-signed", var gameDirectory, var root, var keyPath]:
@@ -200,6 +225,10 @@ try
             Console.WriteLine("vault-disable-all <vault-directory>");
             Console.WriteLine("vault-uninstall <vault-directory> <sha256>");
             Console.WriteLine("vault-plan|vault-rollback <vault-directory> <steam-build-id>");
+            Console.WriteLine("stage-diagnostics <official-loader-zip> <observed-sha256> <built-plugin-directory> <new-stage-directory>");
+            Console.WriteLine("inspect-stage <stage-directory>");
+            Console.WriteLine("plan-deployment <stage-directory> <existing-target-directory>");
+            Console.WriteLine("rehearse-stage <stage-directory>");
             Console.WriteLine("probe-installation <steam-game-directory> <observed-catalog-json>");
             Console.WriteLine("probe-installation-signed <steam-game-directory> <cache-directory> <trusted-public-key.pem>");
             Console.WriteLine("catalog-init|catalog-status <cache-directory> <trusted-public-key.pem>");
