@@ -85,7 +85,15 @@ internal static class DesktopUiHarness
 // Windows message loop is running. Only dialogs are scripted; no backend service is mocked.
 internal sealed partial class ManagerWindow
 {
-    internal const int ExpectedUiChecks = 32;
+    internal const int ExpectedUiChecks = 42;
+    private const string TestSettings = """
+        {"schemaVersion":1,"settings":[
+        {"key":"enabled","label":"Enabled","kind":"boolean","default":"true"},
+        {"key":"limit","label":"Limit","kind":"integer","default":"10","min":1,"max":100},
+        {"key":"mode","label":"Mode","kind":"choice","default":"normal","choices":["normal","fast"]},
+        {"key":"label","label":"Label","kind":"text","default":"castle","maxLength":16}
+        ]}
+        """;
     private const string TestBuild = "27471280";
     private const string FixtureManifest = """
         "AppState"
@@ -217,6 +225,7 @@ internal sealed partial class ManagerWindow
             WriteEntry(archive, "manifest.json", JsonSerializer.Serialize(new { schemaVersion = 1,
                 id = "example.ui", name = "Synthetic UI fixture", version = "1.0.0", apiVersion = "*",
                 gameBuilds = new[] { TestBuild }, dependencies = Array.Empty<object>(), conflicts = Array.Empty<string>() }));
+            WriteEntry(archive, ModSettings.ArchivePath, TestSettings);
             WriteEntry(archive, "payload/README.txt", "Original non-executable fixture.");
         }
         string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip)));
@@ -314,6 +323,7 @@ internal sealed partial class ManagerWindow
             WriteEntry(archive, "manifest.json", JsonSerializer.Serialize(new { schemaVersion = 1,
                 id = "example.ui", name = "Synthetic UI fixture", version = "2.0.0", apiVersion = "*",
                 gameBuilds = new[] { TestBuild }, dependencies = Array.Empty<object>(), conflicts = Array.Empty<string>() }));
+            WriteEntry(archive, ModSettings.ArchivePath, TestSettings);
             WriteEntry(archive, "payload/README.txt", "Original non-executable version two fixture.");
         }
         string newerHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(newerZip)));
@@ -349,6 +359,40 @@ internal sealed partial class ManagerWindow
         Check("vault rollback restores deleted profile and version pin", Completed() &&
             PackageVault.Open(vault).Inventory().Profiles.Any(p => p.Name == "builder" && p.EnabledCount == 1) &&
             script.Consumed && script.Errors.Count == 0);
+        async Task Inspect(string digest, string key)
+        {
+            settingsPackage.SelectedItem = settingsPackage.Items.Cast<VersionChoice>().Single(x => x.Package.Hash == digest);
+            await ClickButton(4, "Inspect settings");
+            settingPicker.SelectedItem = settingPicker.Items.Cast<SettingChoice>().Single(x => x.Setting.Definition.Key == key);
+        }
+        string Value(string key, string digest) => PackageVault.Open(vault).ReadSettings(digest).Settings.Single(x => x.Definition.Key == key).Value;
+        await Inspect(hash, "enabled");
+        Check("settings inspection renders declared defaults and boolean editor", Completed() && loadedSettings?.Settings.Count == 4 &&
+            settingChoice.Visible && (string?)settingChoice.SelectedItem == "true");
+        settingChoice.SelectedItem = "false"; await ClickButton(4, "Save override");
+        Check("boolean override saved by WinForms button", Completed() && Value("enabled", hash) == "false");
+        await Inspect(hash, "limit");
+        Check("integer editor enforces declared bounds", settingNumber.Visible && settingNumber.Minimum == 1 && settingNumber.Maximum == 100);
+        settingNumber.Value = 25; await ClickButton(4, "Save override");
+        Check("integer override saved by WinForms button", Completed() && Value("limit", hash) == "25");
+        await Inspect(hash, "mode");
+        settingChoice.SelectedItem = "fast"; await ClickButton(4, "Save override");
+        Check("choice override saved by WinForms button", Completed() && Value("mode", hash) == "fast");
+        await Inspect(hash, "label");
+        settingText.Text = "custom"; await ClickButton(4, "Save override");
+        Check("text override saved by WinForms button", Completed() && Value("label", hash) == "custom");
+        await Inspect(newerHash, "limit");
+        Check("settings display isolated installed version", settingNumber.Value == 10 && loadedSettings?.Hash == newerHash);
+        profilePicker.SelectedItem = "default"; await ClickButton(3, "Switch profile");
+        await Inspect(hash, "limit");
+        Check("settings display isolated active profile", settingNumber.Value == 10 && loadedSettings?.Profile == "default");
+        profilePicker.SelectedItem = "vanilla"; await ClickButton(3, "Switch profile");
+        await Inspect(hash, "limit");
+        script.Answers.Enqueue(true); await ClickButton(4, "Reset package settings…");
+        Check("reset button clears only active package overrides", Completed() && Value("limit", hash) == "10");
+        script.Answers.Enqueue(true); await ClickButton(1, "Rollback vault");
+        Check("rollback restores settings from previous vault revision", Completed() && Value("limit", hash) == "25" &&
+            Value("mode", hash) == "fast" && script.Consumed && script.Errors.Count == 0);
     }
 
     private static void WriteEntry(ZipArchive archive, string name, string text)

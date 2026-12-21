@@ -7,6 +7,15 @@ internal static class Phase3Tests
 {
     private const string Build = "27471280";
 
+    private const string SettingsFixture = """
+        {"schemaVersion":1,"settings":[
+        {"key":"enabled","label":"Enabled","kind":"boolean","default":"true"},
+        {"key":"limit","label":"Limit","kind":"integer","default":"10","min":1,"max":100},
+        {"key":"mode","label":"Mode","kind":"choice","default":"normal","choices":["normal","fast"]},
+        {"key":"label","label":"Label","kind":"text","default":"castle","maxLength":16}
+        ]}
+        """;
+
     public static void Run(Action<string, Action> test)
     {
         test("package verifies digest and regular payload", () => Fixture(dir =>
@@ -200,7 +209,7 @@ internal static class Phase3Tests
             Check(File.ReadAllText(path) == legacy);
             v.CreateProfile("builder", true);
             using var migrated = JsonDocument.Parse(File.ReadAllText(path));
-            Check(migrated.RootElement.GetProperty("schemaVersion").GetInt32() == 2);
+            Check(migrated.RootElement.GetProperty("schemaVersion").GetInt32() == 3);
             Check(v.Inventory().Profiles.Count == 2);
             Check(v.Rollback(Build).IsValid && v.Inventory().Profiles.Count == 1 && v.Inventory().Packages.Single().Enabled);
         }));
@@ -301,6 +310,117 @@ internal static class Phase3Tests
             v.DeleteProfile("p1"); Check(v.Inventory().Profiles.Count == 31);
             v.Rollback(Build); Check(v.Inventory().Profiles.Count == 32 && v.Inventory().Profiles.Any(p => p.Name == "p1"));
         }));
+        test("settings declaration reads four data-only kinds", () => Fixture(dir =>
+        {
+            var p = Zip(dir, "example.settings", settings: SettingsFixture);
+            var declarations = PackageInspector.Inspect(p.Path, p.Hash).Settings;
+            Check(declarations.Count == 4 && declarations[1].IsValidValue("100") &&
+                !declarations[1].IsValidValue("101") && declarations[3].Default == "castle");
+            var empty = Zip(dir, "example.empty");
+            Check(PackageInspector.Inspect(empty.Path, empty.Hash).Settings.Count == 0);
+        }));
+        test("settings declaration rejects invalid schema, defaults, bounds and duplicate keys", () =>
+        {
+            foreach (var bad in new[] { SettingsFixture.Replace(@"""schemaVersion"":1", @"""schemaVersion"":2"),
+                SettingsFixture.Replace(@"""default"":""true""", @"""default"":""True"""),
+                SettingsFixture.Replace(@"""max"":100", @"""max"":0"),
+                SettingsFixture.Replace(@"""key"":""limit""", @"""key"":""enabled"""),
+                SettingsFixture.Replace(@"""normal"",""fast""", @"""normal"",""normal"""),
+                SettingsFixture.Replace(@"""maxLength"":16", @"""maxLength"":2"),
+                SettingsFixture.Replace(@"""label"":""Enabled""", @"""label"":""Enabled"",""execute"":""yes"""),
+                SettingsFixture.Replace(@"""label"":""Enabled""", @"""label"":""Enabled"",""label"":""Duplicate""") })
+                Reject(() => ModSettings.Read(bad));
+        });
+        test("settings reserved path cannot be aliased or used as directory", () => Fixture(dir =>
+        {
+            foreach (string path in new[] { "payload/SCMM.settings.json", "payload/scmm.settings.json/child.txt" })
+            {
+                var p = Zip(dir, "example.settings", extra: new[] { path });
+                Reject(() => PackageInspector.Inspect(p.Path, p.Hash));
+            }
+        }));
+        test("settings defaults are read-only and overrides persist atomically", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var p = Zip(dir, "example.settings", settings: SettingsFixture);
+            v.Install(p.Path, p.Hash); var original = v.ReadSettings(p.Hash);
+            Check(original.Revision == 1 && original.Settings.All(x => !x.IsOverride) && !original.RuntimeEnabled);
+            v.SetSetting(p.Hash, "enabled", "false"); v.SetSetting(p.Hash, "limit", "35");
+            v.SetSetting(p.Hash, "mode", "fast"); v.SetSetting(p.Hash, "label", "test");
+            var view = PackageVault.Open(Path.Combine(dir, "vault")).ReadSettings(p.Hash);
+            Check(view.Revision == 5 && view.Settings.All(x => x.IsOverride) &&
+                view.Settings.Select(x => x.Value).SequenceEqual(new[] { "false", "35", "fast", "test" }));
+            v.SetSetting(p.Hash, "limit", "35"); Check(v.Inventory().Revision == 5);
+            v.SetSetting(p.Hash, "limit", "10");
+            Check(!v.ReadSettings(p.Hash).Settings.Single(x => x.Definition.Key == "limit").IsOverride);
+        }));
+        test("settings invalid values and stale revision leave state unchanged", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var p = Zip(dir, "example.settings", settings: SettingsFixture); v.Install(p.Path, p.Hash);
+            foreach (var (key, value) in new[] { ("enabled", "True"), ("limit", "01"), ("limit", "101"),
+                ("mode", "unknown"), ("label", new string('a', 17)), ("unknown", "value") })
+                Reject(() => v.SetSetting(p.Hash, key, value));
+            Reject(() => v.SetSetting(p.Hash, "limit", "25", 0));
+            Reject(() => v.ResetSettings(p.Hash, 0)); Reject(() => v.ReadSettings(p.Hash, 0));
+            Check(v.Inventory().Revision == 1);
+        }));
+        test("settings cloned profiles and installed versions are isolated", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var p = Zip(dir, "example.settings", settings: SettingsFixture);
+            var q = Zip(dir, "example.settings", version: "2.0.0", settings: SettingsFixture);
+            v.Install(p.Path, p.Hash); v.Install(q.Path, q.Hash); v.SetEnabled(p.Hash, true, Build);
+            v.SetSetting(p.Hash, "limit", "35"); v.CreateProfile("clone", true); v.CreateProfile("empty", false);
+            v.SwitchProfile("clone", Build); Check(v.ReadSettings(p.Hash).Settings[1].Value == "35");
+            v.ReplaceVersion(p.Hash, q.Hash, Build); Check(v.ReadSettings(q.Hash).Settings[1].Value == "10");
+            v.SetSetting(q.Hash, "limit", "70"); v.ReplaceVersion(q.Hash, p.Hash, Build);
+            Check(v.ReadSettings(p.Hash).Settings[1].Value == "35");
+            v.SetSetting(p.Hash, "limit", "40");
+            v.SwitchProfile("empty", Build); Check(v.ReadSettings(p.Hash).Settings[1].Value == "10");
+            v.SwitchProfile("default", Build); Check(v.ReadSettings(p.Hash).Settings[1].Value == "35" &&
+                v.ReadSettings(q.Hash).Settings[1].Value == "10");
+        }));
+        test("settings reset and whole vault rollback restore overrides", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var p = Zip(dir, "example.settings", settings: SettingsFixture); v.Install(p.Path, p.Hash);
+            v.SetSetting(p.Hash, "limit", "35"); v.ResetSettings(p.Hash);
+            Check(v.ReadSettings(p.Hash).Settings.All(x => !x.IsOverride));
+            v.Rollback(Build); Check(v.ReadSettings(p.Hash).Settings[1].Value == "35");
+        }));
+        test("uninstall removes settings across profiles and rollback restores them", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var p = Zip(dir, "example.settings", settings: SettingsFixture); v.Install(p.Path, p.Hash);
+            v.SetSetting(p.Hash, "limit", "35"); v.CreateProfile("clone", true);
+            v.Uninstall(p.Hash); Check(v.Inventory().Packages.Count == 0);
+            v.Rollback(Build); v.SwitchProfile("clone", Build); Check(v.ReadSettings(p.Hash).Settings[1].Value == "35");
+            v.Uninstall(p.Hash); v.Install(p.Path, p.Hash); Check(v.ReadSettings(p.Hash).Settings[1].Value == "10");
+        }));
+        test("legacy schema two vault migrates only on settings mutation", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var p = Zip(dir, "example.settings", settings: SettingsFixture); v.Install(p.Path, p.Hash);
+            var path = Path.Combine(dir, "vault", "state.json");
+            var legacy = JsonSerializer.Serialize(new { schemaVersion = 2, revision = 1, installed = new[] { p.Hash },
+                activeProfile = "default", profiles = new[] { new { name = "default", enabled = Array.Empty<string>() } } });
+            File.WriteAllText(path, legacy);
+            Check(v.ReadSettings(p.Hash).Settings[1].Value == "10" && File.ReadAllText(path) == legacy);
+            v.SetSetting(p.Hash, "limit", "35");
+            using var now = JsonDocument.Parse(File.ReadAllText(path));
+            Check(now.RootElement.GetProperty("schemaVersion").GetInt32() == 3);
+            v.Rollback(Build); Check(v.ReadSettings(p.Hash).Settings[1].Value == "10");
+        }));
+        test("invalid stored setting blocks plan and can be reset", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var p = Zip(dir, "example.settings", settings: SettingsFixture); v.Install(p.Path, p.Hash);
+            var path = Path.Combine(dir, "vault", "state.json");
+            File.WriteAllText(path, JsonSerializer.Serialize(new { schemaVersion = 3, revision = 1, installed = new[] { p.Hash },
+                activeProfile = "default", profiles = new[] { new { name = "default", enabled = new[] { p.Hash },
+                    settings = new[] { new { hash = p.Hash, key = "limit", value = "500" } } } } }));
+            Reject(() => v.ReadSettings(p.Hash)); Reject(() => v.Plan(Build));
+            v.ResetSettings(p.Hash); Check(v.Plan(Build).IsValid && v.ReadSettings(p.Hash).Settings[1].Value == "10");
+        }));
+        test("undeclared settings cannot be added to a package", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var p = Zip(dir, "example.empty"); v.Install(p.Path, p.Hash);
+            Reject(() => v.SetSetting(p.Hash, "label", "test")); Check(v.Inventory().Revision == 1);
+        }));
         test("rollback without previous state rejected", () => Fixture(dir =>
         {
             var v = NewVault(dir); Reject(() => v.Rollback(Build)); Check(v.Inventory().Revision == 0);
@@ -327,7 +447,7 @@ internal static class Phase3Tests
     }
 
     private static (string Path, string Hash) Zip(string dir, string id, string version = "1.0.0",
-        string? dependency = null, string[]? extra = null, bool link = false, bool payload = true)
+        string? dependency = null, string[]? extra = null, bool link = false, bool payload = true, string? settings = null)
     {
         var path = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".zip");
         using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
@@ -341,6 +461,7 @@ internal static class Phase3Tests
             });
             Add(zip, "manifest.json", manifest);
             if (payload) Add(zip, "payload/README.txt", "Offline fixture; never executable.");
+            if (settings is not null) Add(zip, ModSettings.ArchivePath, settings);
             foreach (var name in extra ?? Array.Empty<string>()) Add(zip, name, "test");
             if (link)
             {

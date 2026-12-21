@@ -1,4 +1,4 @@
-# SCMM standalone Windows development preview — v0.7.0
+# SCMM standalone Windows development preview — v0.8.0
 
 SCMM.Desktop is an original WinForms application targeting .NET 10 on Windows.
 It calls the same offline package, compatibility and recovery services as the
@@ -14,7 +14,7 @@ dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build 
 dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build
 ```
 
-Self-test constructs the window without displaying it and checks the four
+Self-test constructs the window without displaying it and checks the five
 tabs, bundled baseline and initial empty state. It does not test appearance,
 interactive events or screen scaling. Phase 6.1 additionally supplies a
 scripted WinForms event suite. Run:
@@ -23,7 +23,7 @@ scripted WinForms event suite. Run:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-Desktop.ps1
 ```
 
-This starts the actual window and drives 32 checks in the WinForms message
+This starts the actual window and drives 42 checks in the WinForms message
 loop with programmatic button clicks, using scripted answers in place of native
 dialogs and real backend services. It creates only a fresh GUID-named
 temporary workspace with a fictional Steam installation, an original fixture
@@ -80,13 +80,23 @@ valid before a single state commit is made. Other profiles retain their
 selected versions. No remote download or mod execution occurs. Revision checks
 prevent stale desktop actions from silently editing a different active profile.
 
-Existing schema 1 vaults open as a default profile in memory without rewriting
-the state; the first mutation commits schema 2 and retains the previous state.
-Older managers cannot read schema 2. Back up an existing vault before using
+Existing schema 1 and 2 vaults open in memory without rewriting the state;
+schema 1 becomes a default profile. The first mutation commits schema 3 and
+retains the previous state. Older managers cannot read schema 3. Back up an existing vault before using
 the new manager if you need to downgrade. Rollback restores the entire prior
-vault revision (all profiles and active selection) into schema 2 rather than
+vault revision (all profiles and active selection) into schema 3 rather than
 downgrading the state file format. Profile switches validate selected mods,
 not an in-game runtime or save compatibility guarantee.
+
+## Mod settings
+
+On the Mod settings tab, choose an installed package, then Inspect settings.
+Choose a declared field and edit the generated boolean, bounded integer,
+choice or text control. Save override writes the active profile's configuration.
+After saving or changing profiles, reselect and inspect the package to refresh
+the editor. Reset package settings clears all overrides for that exact digest
+in the active profile after confirmation. No scripts or native code are run.
+See [the declaration format](MOD-SETTINGS.md).
 
 ## Recovery lab
 
@@ -99,7 +109,7 @@ are read or modified by recovery. It is not a real-game uninstall feature.
 ## Deliberate limitations
 
 No game launch, third-party code execution, runtime enablement, live game
-hooks, automatic online mod downloads or updates, Nexus integration, per-mod settings,
+hooks, automatic online mod downloads or updates, Nexus integration, runtime application of mod settings,
 game-save management or in-game UI in this preview. The package vault stores named offline selections with one previous whole-vault revision, not a full backup system.
 Desktop UI usability, accessibility and scaling require manual review.
 The original SDK and eventual mod remain one unified version and distribution;
