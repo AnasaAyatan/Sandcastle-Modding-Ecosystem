@@ -85,7 +85,7 @@ internal static class DesktopUiHarness
 // Windows message loop is running. Only dialogs are scripted; no backend service is mocked.
 internal sealed partial class ManagerWindow
 {
-    internal const int ExpectedUiChecks = 21;
+    internal const int ExpectedUiChecks = 32;
     private const string TestBuild = "27471280";
     private const string FixtureManifest = """
         "AppState"
@@ -226,6 +226,8 @@ internal sealed partial class ManagerWindow
         Check("incorrect ZIP hash rejected through import button", script.Errors.Count == 1 &&
             PackageVault.Open(vault).Inventory().Packages.Count == 0);
         script.Errors.Clear();
+        // The revision-aware UI invalidates its snapshot after failed writes.
+        await ClickButton(1, "Refresh");
         digest.Text = hash;
         script.Files.Enqueue(zip); script.Answers.Enqueue(true);
         await ClickButton(1, "Import ZIP…");
@@ -281,6 +283,72 @@ internal sealed partial class ManagerWindow
         Check("recover button removes synthetic payload and preserves original", Completed() &&
             end.State == "rolled-back" && end.LoaderFiles + end.DiagnosticFiles == 0 && end.OriginalPreserved &&
             labResult.Text.Contains("Runtime enabled: False", StringComparison.Ordinal) && script.Consumed && script.Errors.Count == 0);
+
+        // Named profiles and explicit installed-version replacement.
+        SelectOnly(); await ClickButton(1, "Enable");
+        profileName.Text = "builder";
+        await ClickButton(3, "Clone active");
+        Check("clone profile button preserves active selection", Completed() &&
+            PackageVault.Open(vault).Inventory().Profiles.Single(p => p.Name == "builder").EnabledCount == 1 &&
+            PackageVault.Open(vault).Inventory().ActiveProfile == "default");
+        profileName.Text = "vanilla";
+        await ClickButton(3, "Create empty");
+        Check("create empty profile button keeps original active", Completed() &&
+            PackageVault.Open(vault).Inventory().Profiles.Single(p => p.Name == "vanilla").EnabledCount == 0);
+        profilePicker.SelectedItem = "vanilla";
+        await ClickButton(3, "Switch profile");
+        Check("switch profile displays independent empty selection", Completed() && OneMod(false) &&
+            PackageVault.Open(vault).Inventory().ActiveProfile == "vanilla");
+        SelectOnly(); script.Answers.Enqueue(true); await ClickButton(1, "Remove");
+        Check("remove button refuses package pinned by another profile", script.Errors.Count == 1 &&
+            PackageVault.Open(vault).Inventory().Packages.Count == 1);
+        script.Errors.Clear();
+        await ClickButton(1, "Refresh");
+        profilePicker.SelectedItem = "builder";
+        await ClickButton(3, "Switch profile");
+        Check("switch to cloned profile restores pinned selection", Completed() && OneMod(true));
+
+        var newerZip = Path.Combine(root, "ui-example-v2.zip");
+        using (var archive = ZipFile.Open(newerZip, ZipArchiveMode.Create))
+        {
+            WriteEntry(archive, "manifest.json", JsonSerializer.Serialize(new { schemaVersion = 1,
+                id = "example.ui", name = "Synthetic UI fixture", version = "2.0.0", apiVersion = "*",
+                gameBuilds = new[] { TestBuild }, dependencies = Array.Empty<object>(), conflicts = Array.Empty<string>() }));
+            WriteEntry(archive, "payload/README.txt", "Original non-executable version two fixture.");
+        }
+        string newerHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(newerZip)));
+        digest.Text = newerHash; script.Files.Enqueue(newerZip); script.Answers.Enqueue(true);
+        await ClickButton(1, "Import ZIP…");
+        Check("second version import keeps installed versions side by side", Completed() && grid.Rows.Count == 2 &&
+            PackageVault.Open(vault).Inventory().Packages.Single(p => p.Enabled).Hash == hash);
+        tabs.SelectedIndex = 3; versionFrom.SelectedIndex = 0; versionTo.SelectedIndex = 0;
+        script.Answers.Enqueue(true);
+        await ClickButton(3, "Switch version");
+        Check("switch version button atomically replaces active digest", Completed() &&
+            PackageVault.Open(vault).Inventory().Packages.Single(p => p.Enabled).Hash == newerHash);
+        profilePicker.SelectedItem = "default";
+        await ClickButton(3, "Switch profile");
+        Check("other profiles retain original package version", Completed() &&
+            PackageVault.Open(vault).Inventory().Packages.Single(p => p.Enabled).Hash == hash);
+
+        // Simulate another cooperating process changing the active selection after the UI snapshot.
+        PackageVault.Open(vault).SwitchProfile("vanilla", TestBuild);
+        grid.ClearSelection();
+        grid.Rows.Cast<DataGridViewRow>().Single(row => row.Tag is VaultPackage p && p.Hash == hash).Selected = true;
+        await ClickButton(1, "Disable");
+        Check("stale desktop selection cannot modify newly active profile", script.Errors.Count == 1 &&
+            PackageVault.Open(vault).Inventory().ActiveProfile == "vanilla" &&
+            PackageVault.Open(vault).Inventory().Packages.All(p => !p.Enabled));
+        script.Errors.Clear();
+        await ClickButton(1, "Refresh");
+        profilePicker.SelectedItem = "builder"; script.Answers.Enqueue(true);
+        await ClickButton(3, "Delete inactive");
+        Check("delete inactive profile button preserves other selections", Completed() &&
+            PackageVault.Open(vault).Inventory().Profiles.All(p => p.Name != "builder"));
+        script.Answers.Enqueue(true); await ClickButton(1, "Rollback vault");
+        Check("vault rollback restores deleted profile and version pin", Completed() &&
+            PackageVault.Open(vault).Inventory().Profiles.Any(p => p.Name == "builder" && p.EnabledCount == 1) &&
+            script.Consumed && script.Errors.Count == 0);
     }
 
     private static void WriteEntry(ZipArchive archive, string name, string text)

@@ -112,6 +112,23 @@ try
             Console.WriteLine("Package removed from inventory; archive retained for rollback.");
             return 0;
         }
+        case ["vault-create-profile", var root, var name, var mode]:
+        {
+            if (mode is not ("empty" or "clone")) throw new ArgumentException("Profile mode must be empty or clone.");
+            PackageVault.Open(root).CreateProfile(name, mode == "clone");
+            Console.WriteLine(JsonSerializer.Serialize(PackageVault.Open(root).Inventory(), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["vault-switch-profile", var root, var name, var build]:
+            return PrintPlan(PackageVault.Open(root).SwitchProfile(name, build));
+        case ["vault-delete-profile", var root, var name]:
+        {
+            PackageVault.Open(root).DeleteProfile(name);
+            Console.WriteLine("Inactive profile removed from offline vault.");
+            return 0;
+        }
+        case ["vault-replace-version", var root, var oldHash, var newHash, var build]:
+            return PrintPlan(PackageVault.Open(root).ReplaceVersion(oldHash, newHash, build));
         case ["vault-plan", var root, var build]:
         {
             return PrintPlan(PackageVault.Open(root).Plan(build));
@@ -238,6 +255,10 @@ try
             Console.WriteLine("vault-enable|vault-disable <vault-directory> <sha256> <steam-build-id>");
             Console.WriteLine("vault-disable-all <vault-directory>");
             Console.WriteLine("vault-uninstall <vault-directory> <sha256>");
+            Console.WriteLine("vault-create-profile <vault-directory> <name> <empty|clone>");
+            Console.WriteLine("vault-switch-profile <vault-directory> <name> <steam-build-id>");
+            Console.WriteLine("vault-delete-profile <vault-directory> <name>");
+            Console.WriteLine("vault-replace-version <vault-directory> <enabled-sha256> <replacement-sha256> <steam-build-id>");
             Console.WriteLine("vault-plan|vault-rollback <vault-directory> <steam-build-id>");
             Console.WriteLine("stage-diagnostics <official-loader-zip> <observed-sha256> <built-plugin-directory> <new-stage-directory>");
             Console.WriteLine("inspect-stage <stage-directory>");

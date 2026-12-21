@@ -25,6 +25,12 @@ internal sealed partial class ManagerWindow : Form
     private readonly TextBox labPath = Field();
     private readonly TextBox labResult = Output();
     private readonly IManagerDialogs dialogs;
+    private readonly Label profilesStatus = Caption("No vault open.");
+    private readonly TextBox profileName = Field();
+    private readonly ComboBox profilePicker = Choices();
+    private readonly ComboBox versionFrom = Choices();
+    private readonly ComboBox versionTo = Choices();
+    private long? displayedRevision;
     private string? openedVault;
     private bool busy;
 
@@ -57,6 +63,7 @@ internal sealed partial class ManagerWindow : Form
         BuildCompatibilityPage();
         BuildPackagesPage();
         BuildRecoveryPage();
+        BuildProfilesPage();
         build.TextChanged += (_, _) => planResult.Text = "Target build changed. Check the load plan again.";
         gamePath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
         catalogPath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
@@ -65,11 +72,12 @@ internal sealed partial class ManagerWindow : Form
     }
 
     internal bool VerifyInitialState() =>
-        tabs.TabPages.Count == 3 && openedVault is null && grid.Rows.Count == 0 &&
+        tabs.TabPages.Count == 4 && openedVault is null && grid.Rows.Count == 0 &&
         build.Text.Length == 0 && labPath.Text.Length == 0 && File.Exists(catalogPath.Text);
 
     private static TextBox Field(bool readOnly = false) =>
         new() { Dock = DockStyle.Fill, ReadOnly = readOnly, Margin = new Padding(3, 5, 3, 5) };
+    private static ComboBox Choices() => new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
     private static TextBox Output() =>
         new() { Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = true, BackColor = Color.White, Margin = new Padding(3, 5, 3, 5) };
     private static Label Caption(string text) =>
@@ -154,6 +162,77 @@ internal sealed partial class ManagerWindow : Form
         AddRow(t, Caption("Verified journal state"));
         AddRow(t, labResult, fill: true);
         labResult.Text = "Choose an existing Phase 5.2 lab. Recovery removes only verified staged payloads in that lab.";
+    }
+
+    private void BuildProfilesPage()
+    {
+        var t = Page("Profiles & versions");
+        AddRow(t, profilesStatus);
+        AddRow(t, Caption("Profile selections are stored separately in the same offline vault. A switch validates the target build and dependencies."));
+        AddRow(t, Caption("Profile name (lowercase letters, numbers, dots, hyphens or underscores)"));
+        AddRow(t, profileName);
+        AddRow(t, Actions(ButtonFor("Create empty", () => CreateProfile(false)), ButtonFor("Clone active", () => CreateProfile(true))));
+        AddRow(t, Caption("Select existing profile"));
+        AddRow(t, profilePicker);
+        AddRow(t, Actions(ButtonFor("Switch profile", SwitchProfile), ButtonFor("Delete inactive", DeleteProfile)));
+        AddRow(t, Caption("Replace an enabled package with a different installed version of the same mod (active profile only)."));
+        AddRow(t, Caption("Enabled source version"));
+        AddRow(t, versionFrom);
+        AddRow(t, Caption("Installed replacement version"));
+        AddRow(t, versionTo);
+        AddRow(t, Actions(ButtonFor("Switch version", SwitchVersion)));
+        AddRow(t, Caption("Switching a version never downloads or executes files. Other profiles keep their pinned package versions."));
+    }
+
+    private sealed record VersionChoice(VaultPackage Package)
+    {
+        public override string ToString() => $"{Package.Id} {Package.Version} — {Package.Hash[..12]}";
+    }
+
+    private void DisplayProfiles(VaultInventory inventory)
+    {
+        profilesStatus.Text = $"Active profile: {inventory.ActiveProfile}   |   Revision {inventory.Revision}   |   {inventory.Profiles.Count} profiles";
+        profilePicker.Items.Clear();
+        foreach (var profile in inventory.Profiles) profilePicker.Items.Add(profile.Name);
+        profilePicker.SelectedItem = inventory.ActiveProfile;
+        versionFrom.Items.Clear(); versionTo.Items.Clear();
+        foreach (var package in inventory.Packages)
+        {
+            if (package.Enabled) versionFrom.Items.Add(new VersionChoice(package));
+            else versionTo.Items.Add(new VersionChoice(package));
+        }
+    }
+
+    private void CreateProfile(bool clone)
+    {
+        var name = profileName.Text.Trim();
+        if (openedVault is null || name.Length == 0) { Problem("Open a vault and enter a profile name."); return; }
+        UpdateVault((v, r) => v.CreateProfile(name, clone, r));
+    }
+
+    private void SwitchProfile()
+    {
+        if (profilePicker.SelectedItem is not string name) { Problem("Choose a profile."); return; }
+        var target = build.Text.Trim();
+        if (target.Length == 0) { Problem("Enter a target Steam build ID on Mod library."); return; }
+        UpdateVault((v, r) => v.SwitchProfile(name, target, r));
+    }
+
+    private void DeleteProfile()
+    {
+        if (profilePicker.SelectedItem is not string name) { Problem("Choose a profile."); return; }
+        if (Confirm($"Delete inactive profile {name}? Archives are retained."))
+            UpdateVault((v, r) => v.DeleteProfile(name, r));
+    }
+
+    private void SwitchVersion()
+    {
+        if (versionFrom.SelectedItem is not VersionChoice from || versionTo.SelectedItem is not VersionChoice to)
+        { Problem("Choose source and replacement versions."); return; }
+        var target = build.Text.Trim();
+        if (target.Length == 0) { Problem("Enter a target Steam build ID on Mod library."); return; }
+        if (Confirm($"Replace {from} with {to} in the active offline profile?"))
+            UpdateVault((v, r) => v.ReplaceVersion(from.Package.Hash, to.Package.Hash, target, r));
     }
 
     private void BrowseFolder(TextBox destination)
@@ -262,6 +341,8 @@ internal sealed partial class ManagerWindow : Form
 
     private void DisplayVault(VaultSnapshot view)
     {
+        displayedRevision = view.Inventory.Revision;
+        DisplayProfiles(view.Inventory);
         grid.Rows.Clear();
         foreach (var package in view.Inventory.Packages)
         {
@@ -269,7 +350,7 @@ internal sealed partial class ManagerWindow : Form
             grid.Rows[index].Tag = package;
         }
         grid.ClearSelection();
-        inventoryLabel.Text = $"Revision {view.Inventory.Revision}  |  {view.Inventory.Packages.Count} packages  |  {view.Inventory.Packages.Count(p => p.Enabled)} selected offline";
+        inventoryLabel.Text = $"Profile {view.Inventory.ActiveProfile}  |  Revision {view.Inventory.Revision}  |  {view.Inventory.Packages.Count} packages  |  {view.Inventory.Packages.Count(p => p.Enabled)} selected offline";
         var p = view.Plan;
         planResult.Text = p is null ? "Enter a target build ID to check the offline selection." :
             p.IsValid ? "Valid offline plan — runtime remains disabled." + Environment.NewLine +
@@ -277,20 +358,25 @@ internal sealed partial class ManagerWindow : Form
             "Rejected plan:" + Environment.NewLine + string.Join(Environment.NewLine, p.Errors);
     }
 
-    private void UpdateVault(Action<PackageVault>? mutation)
+    private void UpdateVault(Action<PackageVault, long>? mutation)
     {
         var path = openedVault;
         if (path is null) { Problem("Open or create an offline vault first."); return; }
         var target = build.Text.Trim();
+        var revision = displayedRevision;
+        if (mutation is not null && revision is null) { Problem("Refresh the vault before making a change."); return; }
         // Mutations are handled by the vault's own validation and transactional locking.
         Run(mutation is null ? "Reading vault" : "Updating offline vault", () =>
         {
             var vault = PackageVault.Open(path);
-            mutation?.Invoke(vault);
+            if (mutation is not null) mutation(vault, revision!.Value);
             return vault.Snapshot(target);
         }, DisplayVault, () =>
         {
+            displayedRevision = null;
             grid.Rows.Clear();
+            profilePicker.Items.Clear(); versionFrom.Items.Clear(); versionTo.Items.Clear();
+            profilesStatus.Text = "Vault state not refreshed.";
             inventoryLabel.Text = "Vault state not refreshed.";
             planResult.Text = "The operation or refresh failed. Reopen or refresh this vault before using the displayed state.";
         });
@@ -304,12 +390,13 @@ internal sealed partial class ManagerWindow : Form
     private void Import()
     {
         if (openedVault is null) { Problem("Open or create an offline vault first."); return; }
+        if (displayedRevision is null) { Problem("Refresh the vault before importing."); return; }
         var hash = digest.Text.Trim();
         if (hash.Length != 64 || !hash.All(Uri.IsHexDigit)) { Problem("Enter the expected 64-character SHA-256 first."); return; }
         var archive = PickFile("Mod ZIP archive (*.zip)|*.zip");
         if (archive is null) return;
         if (!Confirm($"Import this archive into the offline vault? It will remain disabled.{Environment.NewLine}{archive}")) return;
-        UpdateVault(v => v.Install(archive, hash));
+        UpdateVault((v, r) => v.Install(archive, hash, r));
     }
     private void ChangeSelected(bool enabled)
     {
@@ -317,7 +404,7 @@ internal sealed partial class ManagerWindow : Form
         var target = build.Text.Trim();
         if (selected is null) return;
         if (target.Length == 0) { Problem("Enter a target Steam build ID before changing selection."); return; }
-        UpdateVault(v => v.SetEnabled(selected.Hash, enabled, target));
+        UpdateVault((v, r) => v.SetEnabled(selected.Hash, enabled, target, r));
     }
     private void RemoveSelected()
     {
@@ -325,12 +412,12 @@ internal sealed partial class ManagerWindow : Form
         if (package is null) return;
         if (package.Enabled) { Problem("Disable the package before removing it."); return; }
         if (Confirm($"Remove {package.Id} from the offline inventory? Its archive is retained for rollback."))
-            UpdateVault(v => v.Uninstall(package.Hash));
+            UpdateVault((v, r) => v.Uninstall(package.Hash, r));
     }
     private void DisableAll()
     {
         if (openedVault is null) { Problem("Open a vault first."); return; }
-        if (Confirm("Disable every package in the offline selection?")) UpdateVault(v => v.DisableAll());
+        if (Confirm("Disable every package in the offline selection?")) UpdateVault((v, r) => v.DisableAll(r));
     }
     private void Rollback()
     {
@@ -338,7 +425,7 @@ internal sealed partial class ManagerWindow : Form
         var target = build.Text.Trim();
         if (target.Length == 0) { Problem("Enter the target Steam build ID before rollback."); return; }
         if (Confirm("Restore the preceding vault state? This does not change game files or saves."))
-            UpdateVault(v => v.Rollback(target));
+            UpdateVault((v, r) => v.Rollback(target, r));
     }
     private void LabAction(bool recover)
     {
