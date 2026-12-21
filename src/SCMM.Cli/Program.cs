@@ -154,6 +154,34 @@ try
         {
             return PrintPlan(PackageVault.Open(root).Rollback(build));
         }
+        case ["save-backup", var source, var destination]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(SaveProtection.Create(source, destination), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["save-backup", var source, var destination, var vault, var build]:
+        {
+            var context = PackageVault.Open(vault).CaptureSavePlan(build);
+            Console.WriteLine(JsonSerializer.Serialize(SaveProtection.Create(source, destination, context), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["save-verify", var snapshot]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(SaveProtection.Verify(snapshot), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["save-compare", var snapshot, var vault, var build]:
+        {
+            var report = SaveProtection.Verify(snapshot);
+            var comparison = SaveProtection.Compare(report.Plan, PackageVault.Open(vault).CaptureSavePlan(build));
+            Console.WriteLine(JsonSerializer.Serialize(comparison, new JsonSerializerOptions { WriteIndented = true }));
+            return comparison.Status == "same-offline-plan" ? 0 : 2;
+        }
+        case ["save-recover", var snapshot, var destination]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(SaveProtection.Recover(snapshot, destination), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
         case ["stage-diagnostics", var archive, var hash, var pluginDirectory, var stageDirectory]:
         {
             var stage = DiagnosticStage.Create(archive, hash, pluginDirectory, stageDirectory);
@@ -280,6 +308,10 @@ try
             Console.WriteLine("vault-set-setting <vault-directory> <sha256> <key> <value>");
             Console.WriteLine("vault-reset-settings <vault-directory> <sha256>");
             Console.WriteLine("vault-plan|vault-rollback <vault-directory> <steam-build-id>");
+            Console.WriteLine("save-backup <save-directory> <new-snapshot-directory> [vault-directory steam-build-id]");
+            Console.WriteLine("save-verify <snapshot-directory>");
+            Console.WriteLine("save-compare <snapshot-directory> <vault-directory> <steam-build-id>");
+            Console.WriteLine("save-recover <snapshot-directory> <new-offline-recovery-directory>");
             Console.WriteLine("stage-diagnostics <official-loader-zip> <observed-sha256> <built-plugin-directory> <new-stage-directory>");
             Console.WriteLine("inspect-stage <stage-directory>");
             Console.WriteLine("plan-deployment <stage-directory> <existing-target-directory>");

@@ -37,6 +37,10 @@ internal sealed partial class ManagerWindow : Form
     private readonly NumericUpDown settingNumber = new() { Dock = DockStyle.Fill, DecimalPlaces = 0 };
     private readonly Label settingsStatus = Caption("Open a vault and choose a package.");
     private readonly Label settingInfo = Caption("");
+    private readonly TextBox saveSource = Field();
+    private readonly TextBox snapshotPath = Field();
+    private readonly TextBox saveResult = Output();
+    private readonly CheckBox includeSavePlan = new() { Text = "Record current offline profile and planning build", AutoSize = true };
     private ModSettingsView? loadedSettings;
     private long? displayedRevision;
     private string? openedVault;
@@ -73,6 +77,7 @@ internal sealed partial class ManagerWindow : Form
         BuildRecoveryPage();
         BuildProfilesPage();
         BuildSettingsPage();
+        BuildSaveProtectionPage();
         build.TextChanged += (_, _) => planResult.Text = "Target build changed. Check the load plan again.";
         gamePath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
         catalogPath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
@@ -81,7 +86,7 @@ internal sealed partial class ManagerWindow : Form
     }
 
     internal bool VerifyInitialState() =>
-        tabs.TabPages.Count == 5 && openedVault is null && grid.Rows.Count == 0 &&
+        tabs.TabPages.Count == 6 && openedVault is null && grid.Rows.Count == 0 &&
         build.Text.Length == 0 && labPath.Text.Length == 0 && File.Exists(catalogPath.Text);
 
     private static TextBox Field(bool readOnly = false) =>
@@ -352,6 +357,82 @@ internal sealed partial class ManagerWindow : Form
         if (settingsPackage.SelectedItem is not VersionChoice item) { Problem("Select a package."); return; }
         if (Confirm($"Reset {item} settings in the active offline profile?"))
             UpdateVault((v, r) => v.ResetSettings(item.Package.Hash, r));
+    }
+
+    private void BuildSaveProtectionPage()
+    {
+        var t = Page("Save protection");
+        AddRow(t, Caption("Close Sandcastle and wait for Steam Cloud to finish. Backups copy the whole observed save folder without interpreting worlds."));
+        PathRow(t, "BubblebirdStudio / Sandcastle save folder", saveSource, ButtonFor("Browse source…", () => BrowseFolder(saveSource)));
+        AddRow(t, includeSavePlan);
+        AddRow(t, Actions(ButtonFor("Create snapshot…", CreateSaveSnapshot)));
+        PathRow(t, "Verified snapshot folder", snapshotPath, ButtonFor("Browse snapshot…", () => BrowseFolder(snapshotPath)));
+        AddRow(t, Actions(ButtonFor("Verify snapshot", VerifySaveSnapshot), ButtonFor("Compare offline plan", CompareSaveSnapshot),
+            ButtonFor("Recover to new folder…", RecoverSaveSnapshot)));
+        AddRow(t, saveResult, height: 200);
+        snapshotPath.TextChanged += (_, _) => saveResult.Clear();
+    }
+
+    private void ShowSaveReport(SaveSnapshotReport report)
+    {
+        saveResult.Text = $"{report.Status}{Environment.NewLine}{report.FileCount} files, {report.Bytes} bytes{Environment.NewLine}" +
+            $"Path: {report.Directory}{Environment.NewLine}Recorded plan: " +
+            (report.Plan is null ? "Unknown" : $"{report.Plan.Profile} / build {report.Plan.BuildId}, {report.Plan.Mods.Length} selected mods") +
+            $"{Environment.NewLine}Actual save compatibility: unknown. Runtime enabled: False";
+    }
+
+    private void CreateSaveSnapshot()
+    {
+        string source = saveSource.Text.Trim();
+        if (source.Length == 0) { Problem("Choose the save source folder."); return; }
+        string? vault = includeSavePlan.Checked ? openedVault : null;
+        var revision = displayedRevision;
+        string target = build.Text.Trim();
+        if (includeSavePlan.Checked && (vault is null || revision is null || target.Length == 0))
+        { Problem("Open and refresh a vault with a planning build, or uncheck record plan."); return; }
+        string? parent = PickFolder("Choose a parent outside Steam and saves for a new verified snapshot");
+        if (parent is null) return;
+        string destination = Path.Combine(parent, "scmm-save-" + Guid.NewGuid().ToString("N"));
+        if (!Confirm($"Copy the entire selected save folder to a new snapshot? No source files will be changed.{Environment.NewLine}{destination}")) return;
+        Run("Creating save snapshot", () => SaveProtection.Create(source, destination,
+            vault is null ? null : PackageVault.Open(vault).CaptureSavePlan(target, revision)), report =>
+        {
+            snapshotPath.Text = report.Directory;
+            ShowSaveReport(report);
+        }, () => saveResult.Text = "Snapshot failed; no new verified destination was published.");
+    }
+
+    private void VerifySaveSnapshot()
+    {
+        var path = snapshotPath.Text.Trim();
+        if (path.Length == 0) { Problem("Choose a snapshot folder."); return; }
+        Run("Verifying save snapshot", () => SaveProtection.Verify(path), ShowSaveReport, () => saveResult.Clear());
+    }
+
+    private void CompareSaveSnapshot()
+    {
+        var path = snapshotPath.Text.Trim();
+        var vault = openedVault;
+        var revision = displayedRevision;
+        string target = build.Text.Trim();
+        if (path.Length == 0 || vault is null || revision is null || target.Length == 0)
+        { Problem("Choose a snapshot and open or refresh a vault with a planning build."); return; }
+        Run("Comparing offline save plans", () => SaveProtection.Compare(SaveProtection.Verify(path).Plan,
+            PackageVault.Open(vault).CaptureSavePlan(target, revision)), result =>
+            saveResult.Text = result.Status + Environment.NewLine + string.Join(Environment.NewLine, result.Warnings) +
+                Environment.NewLine + "Runtime enabled: False", () => saveResult.Clear());
+    }
+
+    private void RecoverSaveSnapshot()
+    {
+        var path = snapshotPath.Text.Trim();
+        if (path.Length == 0) { Problem("Choose a snapshot folder."); return; }
+        string? parent = PickFolder("Choose a parent outside Steam and saves for an offline recovery copy");
+        if (parent is null) return;
+        string destination = Path.Combine(parent, "scmm-recovered-" + Guid.NewGuid().ToString("N"));
+        if (!Confirm($"Recover verified bytes to a new offline folder? Live saves will not be overwritten.{Environment.NewLine}{destination}")) return;
+        Run("Recovering verified save copy", () => SaveProtection.Recover(path, destination), ShowSaveReport,
+            () => saveResult.Text = "Recovery failed; no new verified destination was published.");
     }
 
     private void BrowseFolder(TextBox destination)

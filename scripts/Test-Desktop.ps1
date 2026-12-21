@@ -35,9 +35,9 @@ try {
     }
     Write-Host "Report: $reportPath"
     if ($exitCode -ne 0 -or $report.Passed -ne $true -or $report.Mode -ne 'synthetic-ui-events' -or
-        $report.Checks.Count -ne 42 -or @($report.Checks | Where-Object { !$_.Passed }).Count -ne 0 -or
+        $report.Checks.Count -ne 51 -or @($report.Checks | Where-Object { !$_.Passed }).Count -ne 0 -or
         $report.RuntimeEnabled -ne $false -or $report.InstallAuthorized -ne $false) {
         throw "Desktop graphical event verification failed (exit $exitCode)."
     }
-    Write-Host "SCMM UI RESULT: 42 passed, 0 failed" -ForegroundColor Green
+    Write-Host "SCMM UI RESULT: 51 passed, 0 failed" -ForegroundColor Green
 } finally { Pop-Location }

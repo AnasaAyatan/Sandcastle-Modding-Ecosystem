@@ -421,6 +421,27 @@ internal static class Phase3Tests
             var v = NewVault(dir); var p = Zip(dir, "example.empty"); v.Install(p.Path, p.Hash);
             Reject(() => v.SetSetting(p.Hash, "label", "test")); Check(v.Inventory().Revision == 1);
         }));
+        test("save planning fingerprint captures selected order and effective settings under a single revision", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var p = Zip(dir, "example.settings", settings: SettingsFixture);
+            var q = Zip(dir, "example.dependent", dependency: "example.settings");
+            v.Install(p.Path, p.Hash); v.Install(q.Path, q.Hash);
+            v.SetEnabled(p.Hash, true, Build); v.SetEnabled(q.Hash, true, Build);
+            var plan = v.CaptureSavePlan(Build);
+            Check(plan.Mods.Select(x => x.Id).SequenceEqual(new[] { "example.settings", "example.dependent" }) &&
+                plan.Revision == v.Inventory().Revision && plan.Mods[0].ArchiveSha256 == p.Hash);
+            v.SetSetting(p.Hash, "limit", "35");
+            Check(SaveProtection.Compare(plan, v.CaptureSavePlan(Build)).Warnings.Single().Contains("settings", StringComparison.Ordinal));
+            Reject(() => v.CaptureSavePlan(Build, plan.Revision));
+            v.SetSetting(p.Hash, "limit", "10");
+            Check(SaveProtection.Compare(plan, v.CaptureSavePlan(Build)).Status == "same-offline-plan");
+        }));
+        test("save planning fingerprint refuses invalid selections and unknown build syntax", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var p = Zip(dir, "example.settings"); v.Install(p.Path, p.Hash); v.SetEnabled(p.Hash, true, Build);
+            Reject(() => v.CaptureSavePlan("99999999")); Reject(() => v.CaptureSavePlan("invalid"));
+            v.DisableAll(); Reject(() => v.CaptureSavePlan("invalid"));
+        }));
         test("rollback without previous state rejected", () => Fixture(dir =>
         {
             var v = NewVault(dir); Reject(() => v.Rollback(Build)); Check(v.Inventory().Revision == 0);
