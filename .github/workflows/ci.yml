@@ -33,3 +33,10 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./scripts/Test-Desktop.ps1 -SkipBuild
+      - name: Parse runtime preparation PowerShell script
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) "scripts/Prepare-RuntimeDiagnostic.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -ne 0) { $errors | Format-List | Out-String | Write-Host; throw "PowerShell parse errors." }

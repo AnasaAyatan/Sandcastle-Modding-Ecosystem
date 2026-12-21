@@ -85,7 +85,7 @@ internal static class DesktopUiHarness
 // Windows message loop is running. Only dialogs are scripted; no backend service is mocked.
 internal sealed partial class ManagerWindow
 {
-    internal const int ExpectedUiChecks = 51;
+    internal const int ExpectedUiChecks = 54;
     private const string TestSettings = """
         {"schemaVersion":1,"settings":[
         {"key":"enabled","label":"Enabled","kind":"boolean","default":"true"},
@@ -427,6 +427,31 @@ internal sealed partial class ManagerWindow
         File.AppendAllText(Path.Combine(snapshot, "files", "worlds", "castle.sav"), "tamper");
         await ClickButton(5, "Verify snapshot");
         Check("verify button rejects corrupted save snapshot", script.Errors.Count == 1 && script.Consumed);
+        script.Errors.Clear();
+        string log = Path.Combine(root, "synthetic-diagnostic.log");
+        var candidate = DiagnosticStage.Inspect(stage);
+        var hashesForLog = DiagnosticContract.AssemblyNames.ToDictionary(name => name, name =>
+            candidate.Files.Single(f => f.Path.EndsWith("/" + name, StringComparison.Ordinal)).Sha256);
+        string record = JsonSerializer.Serialize(new
+        {
+            schemaVersion = DiagnosticContract.SchemaVersion, eventName = DiagnosticContract.EventName,
+            runId = Guid.NewGuid().ToString("N"), observedUtc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+            productVersion = SdkInfo.ProductVersion, apiVersion = SdkInfo.ApiVersion,
+            buildId = TestBuild, baselineMatches = true, status = "disabled-unverified", runtimeEnabled = false,
+            reason = "Synthetic GUI test.", processArchitecture = "X64", operatingSystem = "windows", processId = 123,
+            assemblyHashes = hashesForLog
+        });
+        File.WriteAllText(log, "[Info   :SCSE] " + record);
+        script.Folders.Enqueue(stage); await ClickButton(6, "Browse stage…");
+        script.Files.Enqueue(log); await ClickButton(6, "Browse log…");
+        Check("diagnostic evidence browse buttons select stage and log", diagnosticStagePath.Text == stage && diagnosticLogPath.Text == log);
+        await ClickButton(6, "Verify diagnostic evidence");
+        Check("diagnostic UI rejects synthetic loader as observed candidate", Completed() &&
+            diagnosticResult.Text.Contains("diagnostic-evidence-rejected") && diagnosticResult.Text.Contains("Loader archive"));
+        File.WriteAllText(log, record + Environment.NewLine + record);
+        await ClickButton(6, "Verify diagnostic evidence");
+        Check("diagnostic UI refuses repeated records", script.Errors.Count == 1 &&
+            diagnosticResult.Text.Contains("invalid") && script.Consumed);
         script.Errors.Clear();
     }
 

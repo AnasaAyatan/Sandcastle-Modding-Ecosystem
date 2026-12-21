@@ -4,7 +4,7 @@ namespace Sandcastle.Mods.Sdk;
 public static class SdkInfo
 {
     public const string ApiVersion = "0.1.0";
-    public const string ProductVersion = "0.9.0";
+    public const string ProductVersion = "0.10.0";
 }
 
 public enum ModLogLevel { Information, Warning, Error }

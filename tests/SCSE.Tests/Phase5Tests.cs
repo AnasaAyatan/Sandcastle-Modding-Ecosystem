@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Sandcastle.Mods.Infrastructure;
 using Sandcastle.Mods.Runtime;
+using Sandcastle.Mods.Sdk;
 
 internal static class Phase5Tests
 {
@@ -79,6 +80,102 @@ internal static class Phase5Tests
             })
         });
 
+        DeploymentStage Candidate() => new(1, SdkInfo.ProductVersion, DiagnosticContract.ObservedLoaderSha256,
+            DiagnosticContract.AssemblyNames.Select(name => new DeploymentFile(
+                name.StartsWith("BepInEx.", StringComparison.Ordinal) ? "loader" : "diagnostic",
+                (name.StartsWith("BepInEx.", StringComparison.Ordinal) ? "BepInEx/core/" : "BepInEx/plugins/SCSE/") + name,
+                10, new string('A', 64))).ToArray());
+        string Evidence(bool enabled = false, string architecture = "X64", string selectedBuild = build, string? changedHash = null) =>
+            "[Info   :SCSE & SCMM Diagnostics] " + JsonSerializer.Serialize(new
+            {
+                schemaVersion = DiagnosticContract.SchemaVersion, eventName = DiagnosticContract.EventName,
+                runId = Guid.NewGuid().ToString("N"), observedUtc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                productVersion = SdkInfo.ProductVersion, apiVersion = SdkInfo.ApiVersion, buildId = selectedBuild,
+                baselineMatches = true, status = "disabled-unverified", runtimeEnabled = enabled,
+                reason = "Synthetic test only.", processArchitecture = architecture, operatingSystem = "windows", processId = 123,
+                assemblyHashes = DiagnosticContract.AssemblyNames.ToDictionary(x => x, x => x == "SCSE.BepInEx.dll" && changedHash is not null ? changedHash : new string('A', 64))
+            });
+        void RejectEvidence(Action run)
+        {
+            try { run(); }
+            catch (Exception e) when (e is InvalidDataException || e is JsonException || e is InvalidOperationException) { return; }
+            throw new Exception("Invalid evidence accepted.");
+        }
+        test("matching synthetic diagnostic record never authorizes runtime", () => InFixture((game, _, catalog) =>
+        {
+            var result = RuntimeEvidence.Evaluate(Candidate(), InstallationProbe.Inspect(game, catalog), Evidence());
+            Check(result.EvidenceMatched && result.Status == "matching-diagnostic-record-unverified" && !result.RuntimeEnabled && !result.InstallAuthorized);
+        }));
+        test("runtime evidence rejects different loader archive and product", () => InFixture((game, _, catalog) =>
+        {
+            var expected = InstallationProbe.Inspect(game, catalog);
+            var bad = Candidate() with { LoaderSha256 = new string('B',64), ProductVersion = "0.1.0" };
+            Check(RuntimeEvidence.Evaluate(bad, expected, Evidence()).Issues.Length == 2);
+        }));
+        test("runtime evidence rejects changed assemblies, wrong architecture, active runtime and wrong build", () => InFixture((game, _, catalog) =>
+        {
+            var result = RuntimeEvidence.Evaluate(Candidate(), InstallationProbe.Inspect(game, catalog),
+                Evidence(true, "Arm64", "99999999", new string('B', 64)));
+            Check(!result.EvidenceMatched && result.Issues.Length == 4);
+        }));
+        test("runtime evidence refuses a currently changed game even with matching log", () => InFixture((game, _, catalog) =>
+        {
+            File.AppendAllText(Path.Combine(game, "GameAssembly.dll"), "tampered");
+            Check(!RuntimeEvidence.Evaluate(Candidate(), InstallationProbe.Inspect(game, catalog), Evidence()).EvidenceMatched);
+        }));
+        test("runtime evidence rejects missing, repeated and duplicate-field records", () => InFixture((game, _, catalog) =>
+        {
+            var probe = InstallationProbe.Inspect(game, catalog);
+            RejectEvidence(() => RuntimeEvidence.Evaluate(Candidate(), probe, "old log"));
+            RejectEvidence(() => RuntimeEvidence.Evaluate(Candidate(), probe, Evidence() + "\n" + Evidence()));
+            RejectEvidence(() => RuntimeEvidence.Evaluate(Candidate(), probe, Evidence().Replace(@"""schemaVersion"":2", @"""schemaVersion"":2,""schemaVersion"":2")));
+        }));
+        test("runtime evidence rejects oversized and malformed records", () => InFixture((game, _, catalog) =>
+        {
+            var probe = InstallationProbe.Inspect(game, catalog);
+            RejectEvidence(() => RuntimeEvidence.Evaluate(Candidate(), probe, DiagnosticContract.EventName));
+            RejectEvidence(() => RuntimeEvidence.Evaluate(Candidate(), probe, Evidence() + new string('x', 17000)));
+            RejectEvidence(() => RuntimeEvidence.Evaluate(Candidate(), probe, Evidence(changedHash: "invalid")));
+        }));
+        test("whole installation diff reports additions removals modifications and directory changes", () =>
+        {
+            var h = new string('A', 64);
+            var original = new RuntimeInventoryManifest(1, build, DateTimeOffset.UtcNow, new[] { "old" },
+                new[] { new RuntimeInventoryFile("old/game.dat", 10, h), new RuntimeInventoryFile("keep.dat", 2, h) });
+            var now = new RuntimeInventoryManifest(1, build, DateTimeOffset.UtcNow, new[] { "new" },
+                new[] { new RuntimeInventoryFile("new/log.txt", 3, h), new RuntimeInventoryFile("keep.dat", 4, h) });
+            var diff = RuntimeInventory.Difference(original, now, true);
+            Check(!diff.Unchanged && diff.AddedFiles.Single() == "new/log.txt" && diff.RemovedFiles.Single() == "old/game.dat" &&
+                diff.ChangedFiles.Single() == "keep.dat" && diff.AddedDirectories.Single() == "new" && diff.RemovedDirectories.Single() == "old");
+        });
+        test("whole installation diff fails closed on changed build or malformed paths", () =>
+        {
+            var m = new RuntimeInventoryManifest(1, build, DateTimeOffset.UtcNow, Array.Empty<string>(),
+                new[] { new RuntimeInventoryFile("keep.dat", 2, new string('A', 64)) });
+            Check(RuntimeInventory.Difference(m, m, true).Unchanged);
+            Check(!RuntimeInventory.Difference(m, m with { BuildId = "999" }, true).Unchanged);
+            Check(!RuntimeInventory.Difference(m, m, false).Unchanged);
+            RejectEvidence(() => RuntimeInventory.Difference(m, m with { Files = new[] { new RuntimeInventoryFile("../outside", 2, new string('A', 64)) } }, true));
+        });
+        test("whole inventory compare scans actual synthetic tree without writing to it", () => InFixture((game, acf, catalog) =>
+        {
+            string Relative(string path) => Path.GetRelativePath(game, path).Replace(Path.DirectorySeparatorChar, '/');
+            var root = Path.GetDirectoryName(acf)!;
+            var observationPath = Path.Combine(root, "test-observation.json");
+            File.WriteAllText(observationPath, CatalogJson(catalog));
+            var baselinePath = Path.Combine(root, "inventory.json");
+            var m = new RuntimeInventoryManifest(1, build, DateTimeOffset.UtcNow,
+                Directory.GetDirectories(game, "*", SearchOption.AllDirectories).Select(Relative).ToArray(),
+                Directory.GetFiles(game, "*", SearchOption.AllDirectories).Select(x => new RuntimeInventoryFile(Relative(x),
+                    new FileInfo(x).Length, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(x))))).ToArray());
+            File.WriteAllText(baselinePath, JsonSerializer.Serialize(m, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+            Check(RuntimeInventory.Compare(game, observationPath, baselinePath).Unchanged);
+            Directory.CreateDirectory(Path.Combine(game, "BepInEx"));
+            File.WriteAllText(Path.Combine(game, "BepInEx", "LogOutput.log"), "synthetic loader output");
+            var diff = RuntimeInventory.Compare(game, observationPath, baselinePath);
+            Check(!diff.Unchanged && diff.ObservationMatches && diff.AddedFiles.Single() == "BepInEx/LogOutput.log" &&
+                diff.AddedDirectories.Single() == "BepInEx" && File.ReadAllText(Path.Combine(game, "BepInEx", "LogOutput.log")) == "synthetic loader output");
+        }));
         test("live probe matches only observed synthetic installation, never enables runtime", () => InFixture((game, _, catalog) =>
         {
             var result = InstallationProbe.Inspect(game, catalog);

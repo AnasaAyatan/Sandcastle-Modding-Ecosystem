@@ -140,7 +140,7 @@ public static class DiagnosticStage
         foreach (var item in element.GetProperty("files").EnumerateArray())
             RequireFields(item, "phase", "path", "bytes", "sha256");
         var manifest = element.Deserialize<DeploymentStage>(Json) ?? throw new InvalidDataException("Invalid deployment manifest.");
-        if (manifest.SchemaVersion != 1 || (manifest.ProductVersion != SdkInfo.ProductVersion && manifest.ProductVersion != "0.5.1" && manifest.ProductVersion != "0.5.2" && manifest.ProductVersion != "0.6.0" && manifest.ProductVersion != "0.6.1" && manifest.ProductVersion != "0.7.0" && manifest.ProductVersion != "0.8.0") ||
+        if (manifest.SchemaVersion != 1 || (manifest.ProductVersion != SdkInfo.ProductVersion && manifest.ProductVersion != "0.5.1" && manifest.ProductVersion != "0.5.2" && manifest.ProductVersion != "0.6.0" && manifest.ProductVersion != "0.6.1" && manifest.ProductVersion != "0.7.0" && manifest.ProductVersion != "0.8.0" && manifest.ProductVersion != "0.9.0") ||
             PackageInspector.NormalizeHash(manifest.LoaderSha256) != manifest.LoaderSha256 ||
             manifest.Files is null || manifest.Files.Length == 0 || manifest.Files.Length > MaxEntries + PluginNames.Length)
             throw new InvalidDataException("Unexpected deployment manifest metadata.");

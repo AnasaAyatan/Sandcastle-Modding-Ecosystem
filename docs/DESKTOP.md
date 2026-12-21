@@ -1,4 +1,4 @@
-# SCMM standalone Windows development preview — v0.9.0
+# SCMM standalone Windows development preview — v0.10.0
 
 SCMM.Desktop is an original WinForms application targeting .NET 10 on Windows.
 It calls the same offline package, compatibility and recovery services as the
@@ -14,7 +14,7 @@ dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build 
 dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build
 ```
 
-Self-test constructs the window without displaying it and checks the six
+Self-test constructs the window without displaying it and checks the seven
 tabs, bundled baseline and initial empty state. It does not test appearance,
 interactive events or screen scaling. Phase 6.1 additionally supplies a
 scripted WinForms event suite. Run:
@@ -23,7 +23,7 @@ scripted WinForms event suite. Run:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-Desktop.ps1
 ```
 
-This starts the actual window and drives 51 checks in the WinForms message
+This starts the actual window and drives 54 checks in the WinForms message
 loop with programmatic button clicks, using scripted answers in place of native
 dialogs and real backend services. It creates only a fresh GUID-named
 temporary workspace with a fictional Steam installation, an original fixture
@@ -108,6 +108,15 @@ the inventory and SHA-256; Compare offline plan reports changes in selected
 mod identities, settings, load order, build or API. Recover to new folder
 creates a separate byte-verified copy, never overwriting live saves.
 See [save protection](SAVE-PROTECTION.md) for limitations and CLI examples.
+
+## Runtime diagnostics
+
+Select the reviewed stage and a fresh, single-launch BepInEx log. The manager
+uses the Steam installation and observation catalog selected on Compatibility.
+The evidence viewer checks the self-reported entrypoint event, observed build,
+product/API versions, architecture, and five loaded assembly fingerprints
+against the stage. A match is not live runtime authorization or proof that
+the menu/world loaded. No installation or game launch is performed.
 
 ## Recovery lab
 
