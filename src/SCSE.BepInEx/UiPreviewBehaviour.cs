@@ -2,6 +2,7 @@
 extern alias UnityInterop;
 using BepInEx.Logging;
 using Sandcastle.Mods.Runtime;
+using Sandcastle.Mods.Infrastructure;
 using Sandcastle.Mods.Sdk;
 using UnityInterop::UnityEngine;
 using UnityInterop::UnityEngine.SceneManagement;
@@ -21,7 +22,27 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
     private bool failed;
     private int? loggedScene;
     private bool drew;
+    private UiLibraryView? view;
+    private GUIStyle? headerStyle;
+    private string viewStatus = "No offline library view published.";
     public UiPreviewBehaviour(IntPtr pointer) : base(pointer) { }
+
+    [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
+    private void RefreshView(UiPreviewState nav)
+    {
+        nav.ResetPage();
+        view = null;
+        try
+        {
+            view = UiLibraryViewReader.ReadUserView("27471280");
+            viewStatus = $"Profile: {view.ActiveProfile}  |  Snapshot revision: {view.Revision}  |  {view.Packages.Length} packages";
+        }
+        catch (Exception e)
+        {
+            viewStatus = "Library view unavailable — publish it with the standalone manager.";
+            UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.view-unavailable: " + e.GetType().Name);
+        }
+    }
 
     public void OnGUI()
     {
@@ -39,56 +60,82 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
             }
             if (nav.Dismissed) return;
             int width = Screen.width, height = Screen.height;
-            if (width < 540 || height < 340) return;
+            if (width < 640 || height < 360) return;
             if (!drew)
             {
                 drew = true;
                 UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.gui-callback");
             }
-            if (!nav.Visible)
+
+            // Virtual 960x540 canvas. Restore global Unity GUI state even on errors.
+            var oldMatrix = GUI.matrix;
+            var oldColor = GUI.color;
+            int oldDepth = GUI.depth;
+            float scale = Math.Min(width / 960f, height / 540f);
+            try
             {
-                if (GUI.Button(new Rect(width - 136, 16, 120, 36), "Mods"))
+                GUI.matrix = Matrix4x4.TRS(new Vector3(0, 0, 0), Quaternion.identity, new Vector3(scale, scale, 1));
+                GUI.depth = -1000;
+                GUI.color = Color.white;
+                float vw = width / scale, vh = height / scale;
+                if (!nav.Visible)
                 {
-                    nav.Open();
-                    UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.opened");
+                    if (GUI.Button(new Rect(vw - 132, 16, 116, 32), "Mods"))
+                    {
+                        nav.Open();
+                        RefreshView(nav);
+                        UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.opened");
+                    }
+                    return;
                 }
-                return;
-            }
 
-            float w = Math.Min(520, width - 32);
-            float h = Math.Min(300, height - 32);
-            float x = (width - w) / 2, y = (height - h) / 2;
-            GUI.Box(new Rect(x, y, w, h), "Sandcastle Mod Manager — Preview");
-            if (GUI.Button(new Rect(x + 12, y + 34, (w - 36) / 2, 32), "Overview"))
-                nav.ShowCompatibility(false);
-            if (GUI.Button(new Rect(x + 24 + (w - 36) / 2, y + 34, (w - 36) / 2, 32), "Compatibility"))
-                nav.ShowCompatibility(true);
-
-            string[] lines = nav.CompatibilityPage
-                ? new[] {
-                    "Steam build: 27471280 (observed match)",
-                    "Reviewed loader: BepInEx " + DiagnosticContract.ObservedLoaderBuild,
-                    "SCSE API: " + SdkInfo.ApiVersion,
-                    "Gameplay hooks: disabled"
+                float w = 760, h = 438, x = (vw - w) / 2, y = (vh - h) / 2;
+                UiPreviewRenderer.DrawBackground(x, y, w, h);
+                var header = headerStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 20 };
+                GUI.Label(new Rect(x + 20, y + 13, 500, 34), "Sandcastle Mod Manager", header);
+                GUI.Label(new Rect(x + 20, y + 45, 710, 26), "Read-only library preview  |  Gameplay changes disabled");
+                if (GUI.Button(new Rect(x + w - 94, y + 20, 74, 30), "Close"))
+                {
+                    nav.Close();
+                    UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.closed");
+                    return;
                 }
-                : new[] {
-                    "SCSE / SCMM " + SdkInfo.ProductVersion,
-                    "Read-only developer preview",
-                    "Mod activation and installation are disabled.",
-                    "No save, construction or physics modifications."
-                };
-            for (int i = 0; i < lines.Length; i++)
-                GUI.Label(new Rect(x + 16, y + 80 + 24 * i, w - 32, 22), lines[i]);
-
-            if (GUI.Button(new Rect(x + 12, y + h - 44, (w - 36) / 2, 32), "Close"))
-            {
-                nav.Close();
-                UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.closed");
+                var pages = new[] { UiPreviewPage.Library, UiPreviewPage.Profiles, UiPreviewPage.Compatibility };
+                for (int i = 0; i < pages.Length; i++)
+                {
+                    var page = pages[i];
+                    if (GUI.Button(new Rect(x + 20 + i * 174, y + 82, 166, 31),
+                        (page == nav.Page ? "> " : "") + page))
+                    {
+                        nav.SelectPage(page);
+                        UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.page: " + page);
+                    }
+                }
+                if (GUI.Button(new Rect(x + w - 108, y + 82, 88, 31), "Refresh"))
+                {
+                    RefreshView(nav);
+                    UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.refreshed");
+                }
+                GUI.Label(new Rect(x + 20, y + 124, w - 40, 25), viewStatus);
+                int count = UiPreviewRenderer.DrawContent(nav, view, x, y, w);
+                if (count > 6)
+                {
+                    if (GUI.Button(new Rect(x + 20, y + 354, 86, 29), "Previous")) nav.MovePage(-1, count, 6);
+                    GUI.Label(new Rect(x + 116, y + 354, 180, 29), $"{nav.Offset + 1}-{Math.Min(count, nav.Offset + 6)} of {count}");
+                    if (GUI.Button(new Rect(x + 302, y + 354, 86, 29), "Next")) nav.MovePage(1, count, 6);
+                }
+                GUI.Label(new Rect(x + 20, y + h - 42, 470, 26), "Selected = offline profile selection, not a loaded mod.");
+                if (GUI.Button(new Rect(x + w - 158, y + h - 43, 138, 29), "Hide for launch"))
+                {
+                    nav.Dismiss();
+                    UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.dismissed");
+                }
             }
-            if (GUI.Button(new Rect(x + 24 + (w - 36) / 2, y + h - 44, (w - 36) / 2, 32), "Hide for this launch"))
+            finally
             {
-                nav.Dismiss();
-                UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.dismissed");
+                GUI.color = oldColor;
+                GUI.matrix = oldMatrix;
+                GUI.depth = oldDepth;
             }
         }
         catch (Exception e)
@@ -96,6 +143,73 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
             failed = true;
             UiPreviewLog.Sink?.LogWarning("scmm.ui-preview.failed: " + e.GetType().Name);
         }
+    }
+}
+internal static class UiPreviewRenderer
+{
+    internal static void DrawBackground(float x, float y, float w, float h)
+    {
+        GUI.color = new Color(.07f, .12f, .16f, 1f);
+        GUI.DrawTexture(new Rect(x, y, w, h), Texture2D.whiteTexture);
+        GUI.color = new Color(.17f, .62f, .61f, 1f);
+        GUI.DrawTexture(new Rect(x, y, w, 4), Texture2D.whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    internal static int DrawContent(UiPreviewState nav, UiLibraryView? view, float x, float y, float w)
+    {
+        if (nav.Page == UiPreviewPage.Compatibility)
+        {
+            var lines = new[] {
+                "Steam build: 27471280 (observed match)",
+                "Reviewed loader: BepInEx " + DiagnosticContract.ObservedLoaderBuild,
+                "SCSE / SCMM: " + SdkInfo.ProductVersion + "   |   SDK API: " + SdkInfo.ApiVersion,
+                view is null ? "Offline dependency plan: unavailable" : (view.PlanValid ? "Offline dependency plan: valid" : "Offline dependency plan: blocked"),
+                "Runtime hooks and mod installation: disabled"
+            };
+            for (int i = 0; i < lines.Length; i++) GUI.Label(new Rect(x + 20, y + 152 + i * 22, w - 40, 22), lines[i]);
+            if (view is not null)
+            {
+                var items = view.PlanValid ? view.LoadOrder : view.Errors;
+                string title = view.PlanValid ? "Offline load order:" : "Offline plan issues:";
+                GUI.Label(new Rect(x + 20, y + 270, w - 40, 22), title);
+                for (int i = 0; i < Math.Min(items.Length, 3); i++)
+                {
+                    string item = items[i].Length > 76 ? items[i].Substring(0, 73) + "..." : items[i];
+                    GUI.Label(new Rect(x + 36, y + 292 + i * 23, w - 56, 22), (i + 1) + ". " + item);
+                }
+                if (items.Length > 3) GUI.Label(new Rect(x + 20, y + 364, w - 40, 22), "More entries available in the standalone manager.");
+            }
+            return 0;
+        }
+        if (view is null)
+        {
+            GUI.Label(new Rect(x + 20, y + 168, w - 40, 32), "No verified library snapshot. Use Refresh after publishing a view.");
+            return 0;
+        }
+        if (nav.Page == UiPreviewPage.Library)
+        {
+            GUI.Label(new Rect(x + 20, y + 155, w - 40, 22), "Package                                      Version                       Profile status");
+            int count = view.Packages.Length;
+            if (count == 0) GUI.Label(new Rect(x + 20, y + 184, w - 40, 26), "The offline library is empty.");
+            for (int i = nav.Offset; i < Math.Min(nav.Offset + 6, count); i++)
+            {
+                var p = view.Packages[i];
+                float row = y + 182 + (i - nav.Offset) * 27;
+                GUI.Label(new Rect(x + 20, row, 345, 25), p.Id);
+                GUI.Label(new Rect(x + 380, row, 150, 25), p.Version);
+                GUI.Label(new Rect(x + 535, row, 180, 25), p.Selected ? "Selected (offline)" : "Disabled");
+            }
+            return count;
+        }
+        int n = view.Profiles.Length;
+        for (int i = nav.Offset; i < Math.Min(nav.Offset + 6, n); i++)
+        {
+            var p = view.Profiles[i];
+            GUI.Label(new Rect(x + 20, y + 156 + (i - nav.Offset) * 30, w - 40, 27),
+                p.Name + "    |    " + p.SelectedCount + " selected" + (p.Active ? "    |    Active profile" : ""));
+        }
+        return n;
     }
 }
 #endif

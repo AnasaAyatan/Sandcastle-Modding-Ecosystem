@@ -107,8 +107,7 @@ opening of the SCMM panel in scene Beach. The five-file diagnostic evidence
 matched, and journal recovery reported the original installation inventory
 unchanged. The screenshot shows an undersized, translucent panel requiring
 larger responsive typography and a more opaque background. The provided
-log contains no close event; closing/reopening and post-trial save integrity
-are not yet established. This is not proof of native menu lifecycle detection.
+log contains no close event; closing/reopening is not yet established. The subsequent verified save snapshot comparison found all non-log save files and directories unchanged. This is not proof of native menu lifecycle detection.
 
 Before attaching a player-facing menu to the game, inspect just the two
 observed candidates and their local base-class chain using the private
@@ -127,3 +126,33 @@ from the entire game. The Beach scene alone is not a verified title-menu
 gate. Prefer confirming a real menu lifecycle/component over using a
 scene-name heuristic. Keep all gameplay hooks, mod activation and
 save-changing features disabled while this work is in progress.
+
+
+### Scaled library preview
+
+The follow-up audit found LayoutMainMenu has no verified menu lifecycle and
+MainMenuTools inherits Item. Do not patch those candidates or assume Beach is
+a title-only scene. The bounded inspect-menu-owners command lists signatures
+with MainMenu or TitleScreen in their names for further local review.
+
+The revised developer preview uses a responsive virtual canvas and opaque
+panel, with Library, Profiles and Compatibility pages. The Library and
+Profiles pages show the actual metadata snapshot of a selected offline vault,
+not live mods. Compatibility includes the first three load-order entries or
+plan issues. A larger plan is available from the standalone manager.
+
+The explicit CLI command vault-export-ui-view takes one coherent vault
+snapshot under its lock, then publishes a size-bounded JSON display contract
+to the dedicated marked folder under LocalApplicationData/SandcastleModdingEcosystem.
+The preview only reads that view on opening or refreshing. The view contains
+archive identities, selected flags, profile counts and the offline plan;
+it contains no executable paths and is never runtime authorization. Missing,
+malformed or incompatible views are not displayed. This developer preview
+cannot alter profile selection, install packages, activate mods or write saves.
+
+To test without using an existing vault, build the CLI and run
+scripts/Publish-UiDemoView.ps1. It creates two inert example packages in a
+fresh ignored local vault, selects them offline, creates an empty vanilla
+profile and publishes the demo display snapshot. It does not install anything
+in the Steam directory. The standalone UI integration, native title-only
+guard and live preview close/reopen test remain separate milestones.

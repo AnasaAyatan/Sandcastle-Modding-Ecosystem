@@ -22,6 +22,8 @@ jobs:
       - run: dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- simulate-example 27471280 examples/manifests
       - shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Exercise-OfflineVault.ps1
+      - shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Publish-UiDemoView.ps1
       - shell: pwsh
         run: dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- catalog-demo local/ci-catalog-demo compatibility/builds.json
       - run: dotnet build src/SCMM.Desktop/SCMM.Desktop.csproj -c Release

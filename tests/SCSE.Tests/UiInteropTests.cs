@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Text.Json;
+using Sandcastle.Mods.Sdk;
 using Sandcastle.Mods.Infrastructure;
 using Sandcastle.Mods.Runtime;
 
@@ -56,6 +58,61 @@ internal static class UiInteropTests
             state.Open();
             Check(state.Dismissed && !state.Visible);
         });
+        UiLibraryView Sample() => new(1, "27471280", SdkInfo.ApiVersion, 1, "default",
+            new[] { new UiLibraryPackage(new string('A', 64), "example.core", "1.0.0", true) },
+            new[] { new UiLibraryProfile("default", 1, true), new UiLibraryProfile("vanilla", 0, false) },
+            true, new[] { "example.core" }, Array.Empty<string>(), false);
+
+        test("UI preview navigation bounds pages and resets tabs", () =>
+        {
+            var state = new UiPreviewState();
+            state.Open();
+            state.MovePage(-1, 13, 6);
+            Check(state.Offset == 0);
+            state.MovePage(1, 13, 6);
+            state.MovePage(1, 13, 6);
+            state.MovePage(1, 13, 6);
+            Check(state.Offset == 12);
+            state.SelectPage(UiPreviewPage.Profiles);
+            Check(state.Offset == 0 && state.Page == UiPreviewPage.Profiles);
+        });
+        test("UI view parses bounded offline package and profile metadata", () =>
+        {
+            var result = UiLibraryViewReader.Parse(JsonSerializer.SerializeToUtf8Bytes(Sample()), "27471280");
+            Check(result.Packages.Single().Selected && result.Profiles.Length == 2 &&
+                result.LoadOrder.SequenceEqual(new[] { "example.core" }) && !result.RuntimeEnabled);
+        });
+        test("UI view refuses a mismatched game build or runtime authorization", () =>
+        {
+            Reject(() => UiLibraryViewReader.Parse(JsonSerializer.SerializeToUtf8Bytes(Sample()), "12345"));
+            Reject(() => UiLibraryViewReader.Parse(JsonSerializer.SerializeToUtf8Bytes(Sample() with { RuntimeEnabled = true }), "27471280"));
+        });
+        test("UI view rejects inconsistent plans and duplicate profiles", () =>
+        {
+            Reject(() => UiLibraryViewReader.Parse(JsonSerializer.SerializeToUtf8Bytes(Sample() with { LoadOrder = Array.Empty<string>() }), "27471280"));
+            var sample = Sample();
+            Reject(() => UiLibraryViewReader.Parse(JsonSerializer.SerializeToUtf8Bytes(sample with { Profiles = new[] { sample.Profiles[0], sample.Profiles[0] } }), "27471280"));
+        });
+        test("UI view rejects duplicate JSON fields", () =>
+        {
+            var json = JsonSerializer.Serialize(Sample()).Replace("\"SchemaVersion\":1", "\"SchemaVersion\":1,\"SchemaVersion\":1", StringComparison.Ordinal);
+            Reject(() => UiLibraryViewReader.Parse(System.Text.Encoding.UTF8.GetBytes(json), "27471280"));
+        });
+        test("UI view publication uses its recognized folder and supports refresh", () => Fixture(root =>
+        {
+            var folder = Path.Combine(root, "view");
+            var path = UiLibraryExporter.Publish(folder, Sample());
+            Check(File.Exists(path) && UiLibraryViewReader.Read(folder, "27471280").Revision == 1);
+            UiLibraryExporter.Publish(folder, Sample() with { Revision = 2 });
+            Check(UiLibraryViewReader.Read(folder, "27471280").Revision == 2);
+            Check(Directory.GetFiles(folder).Length == 2);
+        }));
+        test("UI view publication refuses an unrecognized folder", () => Fixture(root =>
+        {
+            File.WriteAllText(Path.Combine(root, UiLibraryViewReader.MarkerName), "not-owner");
+            Reject(() => UiLibraryExporter.Publish(root, Sample()));
+            Check(Directory.GetFiles(root).Length == 1);
+        }));
         test("UI metadata audit reports missing modules without enabling runtime", () => Fixture(root =>
         {
             var result = UiInteropAudit.Inspect(root);

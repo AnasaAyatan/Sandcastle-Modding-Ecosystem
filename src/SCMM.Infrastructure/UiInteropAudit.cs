@@ -237,6 +237,39 @@ public static class UiInteropAudit
         });
     }
 
+    public static object InspectMenuOwners(string interopDirectory)
+    {
+        var root = DiagnosticStage.LocalRoot(interopDirectory);
+        DiagnosticStage.CheckAncestors(root);
+        var path = Path.Combine(root, "Assembly-CSharp.dll");
+        if (!DiagnosticStage.Exists(path)) throw new InvalidDataException("Generated game metadata is unavailable.");
+        return ReadMetadata(path, "Assembly-CSharp", reader =>
+        {
+            var names = new List<string>();
+            int count = 0;
+            var provider = new NameProvider();
+            foreach (var th in reader.TypeDefinitions)
+            {
+                var t = reader.GetTypeDefinition(th);
+                var owner = TypeName(reader, t);
+                foreach (var mh in t.GetMethods())
+                {
+                    var m = reader.GetMethodDefinition(mh);
+                    var name = reader.GetString(m.Name);
+                    if (!name.Contains("MainMenu", StringComparison.OrdinalIgnoreCase) &&
+                        !name.Contains("TitleScreen", StringComparison.OrdinalIgnoreCase)) continue;
+                    count++;
+                    if (names.Count >= 80) continue;
+                    var sig = m.DecodeSignature(provider, 0);
+                    var access = (m.Attributes & MethodAttributes.MemberAccessMask).ToString();
+                    string kind = (m.Attributes & MethodAttributes.Static) != 0 ? "static" : "instance";
+                    names.Add(Safe($"{access} {kind} {sig.ReturnType} {owner}.{name}({string.Join(", ", sig.ParameterTypes)})"));
+                }
+            }
+            return new { Status = "metadata-only-unverified", MethodCount = count, Methods = names.ToArray(), RuntimeEnabled = false, InstallAuthorized = false };
+        });
+    }
+
     public static MenuInteropReport InspectMenu(string interopDirectory)
     {
         var root = DiagnosticStage.LocalRoot(interopDirectory);

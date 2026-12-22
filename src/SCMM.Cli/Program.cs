@@ -87,6 +87,12 @@ try
             Console.WriteLine(JsonSerializer.Serialize(PackageVault.Open(root).Install(zip, hash), new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
+        case ["vault-export-ui-view", var root, var build]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { Path = UiLibraryExporter.Export(root, build),
+                RuntimeEnabled = false, Mode = "read-only-view" }, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
         case ["vault-list", var root]:
         {
             Console.WriteLine(JsonSerializer.Serialize(PackageVault.Open(root).Inventory(), new JsonSerializerOptions { WriteIndented = true }));
@@ -227,6 +233,11 @@ try
             var diff = RuntimeLoaderTrial.Recover(session);
             Console.WriteLine(JsonSerializer.Serialize(diff, new JsonSerializerOptions { WriteIndented = true }));
             return diff.Unchanged ? 0 : 2;
+        }
+        case ["inspect-menu-owners", var menuOwners]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(UiInteropAudit.InspectMenuOwners(menuOwners), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
         }
         case ["inspect-menu-interop", var menuInterop]:
         {
@@ -381,6 +392,7 @@ try
             Console.WriteLine("vault-init <vault-directory>");
             Console.WriteLine("vault-install <vault-directory> <zip> <sha256>");
             Console.WriteLine("vault-list <vault-directory>");
+            Console.WriteLine("vault-export-ui-view <vault-directory> <steam-build-id>");
             Console.WriteLine("vault-enable|vault-disable <vault-directory> <sha256> <steam-build-id>");
             Console.WriteLine("vault-disable-all <vault-directory>");
             Console.WriteLine("vault-uninstall <vault-directory> <sha256>");
@@ -406,6 +418,7 @@ try
             Console.WriteLine("loader-candidate");
             Console.WriteLine("inspect-ui-interop <private-generated-interop-directory>");
             Console.WriteLine("inspect-menu-interop <private-generated-interop-directory>");
+            Console.WriteLine("inspect-menu-owners <private-generated-interop-directory>");
             Console.WriteLine("runtime-inventory-capture <steam-game-directory> <catalog-json> <stage> <new-inventory-json>");
             Console.WriteLine("runtime-inventory-compare <steam-game-directory> <catalog-json> <inventory-json>");
             Console.WriteLine("verify-runtime-evidence <stage-directory> <steam-game-directory> <observation-catalog-json> <single-launch-log>");

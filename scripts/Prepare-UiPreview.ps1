@@ -30,7 +30,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'CLI compilation failed.' }
     $catalog = Join-Path $root 'compatibility/builds.json'
     Invoke-Cli @('verify-runtime-evidence', $PriorStage, $GameDirectory, $catalog, $log)
-    Invoke-Cli @('inspect-ui-interop', $interop)
+    Invoke-Cli @('inspect-menu-owners', $interop)
     $candidate = (Invoke-Cli @('loader-candidate') | Out-String | ConvertFrom-Json)
     if ($candidate.Build -ne 794 -or $candidate.Sha256 -notmatch '^[A-F0-9]{64}$') { throw 'Preview requires reviewed loader 794.' }
     $local = Join-Path $root 'local'
