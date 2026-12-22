@@ -157,7 +157,7 @@ internal static class UiInteropTests
         test("menu signature audit reports missing game metadata without enabling runtime", () => Fixture(root =>
         {
             var report = UiInteropAudit.InspectMenu(root);
-            Check(report.Candidates.Length == 2 && report.Candidates.All(c => !c.Present));
+            Check(report.Candidates.Select(c => c.Type).SequenceEqual(new[] { "LayoutMainMenu", "MainMenuTools", "Game", "GameMenu" }) && report.Candidates.All(c => !c.Present));
             Check(!report.RuntimeEnabled && !report.InstallAuthorized);
         }));
         test("UI metadata audit refuses malformed PE metadata", () => Fixture(root =>

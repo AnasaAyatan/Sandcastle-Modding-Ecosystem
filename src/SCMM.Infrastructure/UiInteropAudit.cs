@@ -28,7 +28,7 @@ public static class UiInteropAudit
     private const int MaxTypes = 100_000;
     private const int MaxMethods = 500_000;
     private const int MaxCandidates = 60;
-    private static readonly string[] MenuTargets = { "LayoutMainMenu", "MainMenuTools" };
+    private static readonly string[] MenuTargets = { "LayoutMainMenu", "MainMenuTools", "Game", "GameMenu" };
     private static readonly (string Module, (string Type, string[] Methods)[] Types)[] VisualTargets =
     {
         ("UnityEngine.CoreModule", new[] {

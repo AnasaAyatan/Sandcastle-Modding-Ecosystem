@@ -156,3 +156,20 @@ fresh ignored local vault, selects them offline, creates an empty vanilla
 profile and publishes the demo display snapshot. It does not install anything
 in the Steam directory. The standalone UI integration, native title-only
 guard and live preview close/reopen test remain separate milestones.
+
+
+### Actual interop build follow-up
+
+The Windows developer reported 214 passing offline tests and successful
+publication of the two-package demo view. The actual Unity compilation
+stopped at CS1503: the generated GUIStyle reference has no copy constructor
+accepting GUIStyle. No trial was staged or installed. This revision uses
+the same default GUI.Label overload already exercised by the first preview;
+the virtual canvas controls scaling, and no shared GUI.skin style is
+modified. A new build against the private local references is still needed.
+
+The menu-owner report identified two public instance methods:
+Game.MainMenu() and GameMenu.MainMenu(). The focused menu metadata report
+now includes these two owner types, in addition to the original candidates.
+Neither method is hooked: the signatures establish candidates only, not
+when the game is at its title menu or when it leaves that menu.

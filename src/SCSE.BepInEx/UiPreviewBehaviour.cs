@@ -23,7 +23,6 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
     private int? loggedScene;
     private bool drew;
     private UiLibraryView? view;
-    private GUIStyle? headerStyle;
     private string viewStatus = "No offline library view published.";
     public UiPreviewBehaviour(IntPtr pointer) : base(pointer) { }
 
@@ -91,8 +90,10 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
 
                 float w = 760, h = 438, x = (vw - w) / 2, y = (vh - h) / 2;
                 UiPreviewRenderer.DrawBackground(x, y, w, h);
-                var header = headerStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 20 };
-                GUI.Label(new Rect(x + 20, y + 13, 500, 34), "Sandcastle Mod Manager", header);
+                // The observed generated interop exposes no GUIStyle copy constructor.
+                // Keep the default label style; canvas scaling provides readable sizing
+                // without mutating the global GUI skin.
+                GUI.Label(new Rect(x + 20, y + 13, 500, 34), "Sandcastle Mod Manager");
                 GUI.Label(new Rect(x + 20, y + 45, 710, 26), "Read-only library preview  |  Gameplay changes disabled");
                 if (GUI.Button(new Rect(x + w - 94, y + 20, 74, 30), "Close"))
                 {
