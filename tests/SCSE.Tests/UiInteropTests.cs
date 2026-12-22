@@ -109,6 +109,33 @@ internal static class UiInteropTests
             pointer.Cancel();
             Check(pointer.Release(UiPreviewControl.Refresh) == UiPreviewControl.None);
         });
+        test("UI keyboard shortcuts toggle and select tabs only in allowed preview state", () =>
+        {
+            Check(UiPreviewHotkeys.Resolve(9, false, false) == UiPreviewHotkey.Toggle);
+            Check(UiPreviewHotkeys.Resolve(9, true, false) == UiPreviewHotkey.Toggle);
+            Check(UiPreviewHotkeys.Resolve(6, true, false) == UiPreviewHotkey.Library);
+            Check(UiPreviewHotkeys.Resolve(7, true, false) == UiPreviewHotkey.Profiles);
+            Check(UiPreviewHotkeys.Resolve(8, true, false) == UiPreviewHotkey.Compatibility);
+            foreach (int key in new[] { 6, 7, 8 })
+                Check(UiPreviewHotkeys.Resolve(key, false, false) == UiPreviewHotkey.None);
+            foreach (int key in new[] { 6, 7, 8, 9 })
+                Check(UiPreviewHotkeys.Resolve(key, true, true) == UiPreviewHotkey.None);
+            Check(UiPreviewHotkeys.Resolve(5, true, false) == UiPreviewHotkey.None);
+        });
+        test("UI preview toggle reopens and respects permanent dismissal", () =>
+        {
+            var state = new UiPreviewState();
+            state.Toggle();
+            Check(state.Visible);
+            state.SelectPage(UiPreviewPage.Profiles);
+            state.Toggle();
+            Check(!state.Visible);
+            state.Toggle();
+            Check(state.Visible && state.Page == UiPreviewPage.Library);
+            state.Dismiss();
+            state.Toggle();
+            Check(state.Dismissed && !state.Visible);
+        });
         test("UI view parses bounded offline package and profile metadata", () =>
         {
             var result = UiLibraryViewReader.Parse(JsonSerializer.SerializeToUtf8Bytes(Sample()), "27471280");

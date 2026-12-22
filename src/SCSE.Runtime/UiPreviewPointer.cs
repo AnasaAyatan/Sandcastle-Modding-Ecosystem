@@ -61,3 +61,23 @@ public sealed class UiPreviewPointer
     }
     public void Cancel() => pressed = UiPreviewControl.None;
 }
+
+// Function-key releases only; never select a tab while the panel is closed.
+public enum UiPreviewHotkey { None, Toggle, Library, Profiles, Compatibility }
+
+public static class UiPreviewHotkeys
+{
+    public static UiPreviewHotkey Resolve(int functionKey, bool visible, bool dismissed)
+    {
+        if (dismissed) return UiPreviewHotkey.None;
+        if (functionKey == 9) return UiPreviewHotkey.Toggle;
+        if (!visible) return UiPreviewHotkey.None;
+        return functionKey switch
+        {
+            6 => UiPreviewHotkey.Library,
+            7 => UiPreviewHotkey.Profiles,
+            8 => UiPreviewHotkey.Compatibility,
+            _ => UiPreviewHotkey.None
+        };
+    }
+}

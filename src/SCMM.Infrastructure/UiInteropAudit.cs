@@ -57,7 +57,7 @@ public static class UiInteropAudit
         ("UnityEngine.IMGUIModule", new[] {
             ("UnityEngine.GUI", new[] {"Button","Label","Box"}),
             ("UnityEngine.GUILayout", new[] {"Button","Label"}),
-            ("UnityEngine.Event", new[] {"get_current","get_type","get_rawType","get_button","get_mousePosition","Use"})
+            ("UnityEngine.Event", new[] {"get_current","get_type","get_rawType","get_button","get_mousePosition","get_keyCode","Use"})
         }),
         ("UnityEngine.UIModule", new[] { ("UnityEngine.Canvas", Array.Empty<string>()) }),
         ("UnityEngine.UI", new[] {

@@ -18,13 +18,14 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(EnableUiPreview)' == 'true'">
     <Reference Include="UnityEngine.CoreModule" HintPath="$(InteropRoot)/UnityEngine.CoreModule.dll" Private="false" Aliases="UnityInterop" />
+    <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(InteropRoot)/UnityEngine.InputLegacyModule.dll" Private="false" Aliases="UnityInterop" />
     <Reference Include="UnityEngine.IMGUIModule" HintPath="$(InteropRoot)/UnityEngine.IMGUIModule.dll" Private="false" Aliases="UnityInterop" />
     <Reference Include="Il2Cppmscorlib" HintPath="$(InteropRoot)/Il2Cppmscorlib.dll" Private="false" Aliases="UnityInterop" />
     <Reference Include="Il2CppInterop.Runtime" HintPath="$(BepInExRoot)/BepInEx/core/Il2CppInterop.Runtime.dll" Private="false" />
   </ItemGroup>
   <Target Name="RequireLocalInterop" BeforeTargets="ResolveReferences" Condition="'$(EnableUiPreview)' == 'true'">
     <Error Condition="'$(InteropRoot)' == ''" Text="Explicit private generated interop directory required for UI preview." />
-    <Error Condition="!Exists('$(InteropRoot)/UnityEngine.CoreModule.dll') Or !Exists('$(InteropRoot)/UnityEngine.IMGUIModule.dll') Or !Exists('$(InteropRoot)/Il2Cppmscorlib.dll') Or !Exists('$(BepInExRoot)/BepInEx/core/Il2CppInterop.Runtime.dll')" Text="Required generated Unity preview references are missing." />
+    <Error Condition="!Exists('$(InteropRoot)/UnityEngine.CoreModule.dll') Or !Exists('$(InteropRoot)/UnityEngine.IMGUIModule.dll') Or !Exists('$(InteropRoot)/UnityEngine.InputLegacyModule.dll') Or !Exists('$(InteropRoot)/Il2Cppmscorlib.dll') Or !Exists('$(BepInExRoot)/BepInEx/core/Il2CppInterop.Runtime.dll')" Text="Required generated Unity preview references are missing." />
   </Target>
   <Target Name="RequireExplicitLoader" BeforeTargets="ResolveReferences">
     <Error Condition="'$(BepInExRoot)' == ''" Text="Set BepInExRoot to the separately extracted official win-x64 IL2CPP loader directory, not the Steam installation." />

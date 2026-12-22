@@ -196,3 +196,24 @@ Column headers now use the same coordinates as the rows. Test with the
 updated build in a separate trial after verifying the previous recovery
 and save snapshot. Actual input interop compilation and behavior still
 require local verification.
+
+
+### Trial 007 aborted; keyboard-access follow-up
+
+The developer reported 216 passing tests, successful Event metadata and
+actual Unity compilation, and a recovered stage rehearsal. The trial
+installation command stopped with "Close Sandcastle before trial changes"
+after the save snapshot was made. Consequently, the missing Mods launcher
+in the subsequent screenshot is not valid evidence of a tested adapter
+regression. Inspect/recover any stopped session and verify the installation
+inventory and saves before preparing another trial.
+
+The developer requested an F9 toggle. The preview now supports F9 to open
+or close, plus F6/F7/F8 to select Library/Profiles/Compatibility while the
+panel is open. Routes use only unconsumed Unity IMGUI key-release events
+in the focused game, not system-wide hooks. No key works after permanent
+dismissal. The optional keyboard and pointer routes fail independently so
+an unavailable wrapper does not disable the native GUI.Button launcher.
+Actual interop compilation and focused game input behavior still require
+verification. This remains a developer-only, title-menu test, not a
+verified native title-only lifecycle gate; no gameplay mods are enabled.

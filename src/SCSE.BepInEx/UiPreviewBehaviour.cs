@@ -25,6 +25,7 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
     private UiLibraryView? view;
     private UiPreviewPointer? pointer;
     private int pointerLogs;
+    private bool pointerUnavailable, keyboardUnavailable;
     private string viewStatus = "No offline library view published.";
     public UiPreviewBehaviour(IntPtr pointer) : base(pointer) { }
 
@@ -113,6 +114,45 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
         }
     }
 
+    [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
+    private void RouteKeyboard(UiPreviewState nav)
+    {
+        if (nav.Dismissed) return;
+        var evt = Event.current;
+        if (evt is null || evt.type != EventType.KeyUp || evt.rawType != EventType.KeyUp) return;
+        int functionKey = evt.keyCode switch
+        {
+            KeyCode.F6 => 6,
+            KeyCode.F7 => 7,
+            KeyCode.F8 => 8,
+            KeyCode.F9 => 9,
+            _ => 0
+        };
+        var action = UiPreviewHotkeys.Resolve(functionKey, nav.Visible, nav.Dismissed);
+        if (action == UiPreviewHotkey.None) return;
+        evt.Use();
+        pointer?.Cancel();
+        UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.hotkey: F" + functionKey);
+        if (action == UiPreviewHotkey.Toggle)
+        {
+            nav.Toggle();
+            if (nav.Visible)
+            {
+                RefreshView(nav);
+                UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.opened");
+            }
+            else UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.closed");
+            return;
+        }
+        ActivateControl(nav, action switch
+        {
+            UiPreviewHotkey.Library => UiPreviewControl.Library,
+            UiPreviewHotkey.Profiles => UiPreviewControl.Profiles,
+            UiPreviewHotkey.Compatibility => UiPreviewControl.Compatibility,
+            _ => UiPreviewControl.None
+        });
+    }
+
     public void OnGUI()
     {
         if (failed) return;
@@ -145,14 +185,34 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
             try
             {
                 GUI.matrix = Matrix4x4.TRS(new Vector3(0, 0, 0), Quaternion.identity, new Vector3(1, 1, 1));
-                RouteNavigation(nav, layout);
+                // The optional input routes must not disable the working GUI.Button
+                // launcher if a generated input wrapper fails at runtime.
+                if (!keyboardUnavailable)
+                {
+                    try { RouteKeyboard(nav); }
+                    catch (Exception e)
+                    {
+                        keyboardUnavailable = true;
+                        UiPreviewLog.Sink?.LogWarning("scmm.ui-preview.keyboard-unavailable: " + e.GetType().Name);
+                    }
+                }
+                if (nav.Visible && !pointerUnavailable)
+                {
+                    try { RouteNavigation(nav, layout); }
+                    catch (Exception e)
+                    {
+                        pointerUnavailable = true;
+                        pointer?.Cancel();
+                        UiPreviewLog.Sink?.LogWarning("scmm.ui-preview.pointer-unavailable: " + e.GetType().Name);
+                    }
+                }
                 GUI.matrix = Matrix4x4.TRS(new Vector3(0, 0, 0), Quaternion.identity, new Vector3(scale, scale, 1));
                 GUI.depth = -1000;
                 GUI.color = Color.white;
                 float vw = width / scale;
                 if (!nav.Visible)
                 {
-                    if (GUI.Button(new Rect(vw - 132, 16, 116, 32), "Mods"))
+                    if (GUI.Button(new Rect(vw - 144, 16, 128, 32), keyboardUnavailable ? "Mods" : "Mods (F9)"))
                     {
                         nav.Open();
                         RefreshView(nav);
@@ -167,7 +227,9 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
                 // Keep the default label style; canvas scaling provides readable sizing
                 // without mutating the global GUI skin.
                 GUI.Label(new Rect(x + 20, y + 13, 500, 34), "Sandcastle Mod Manager");
-                GUI.Label(new Rect(x + 20, y + 45, 710, 26), "Read-only library preview  |  Gameplay changes disabled");
+                GUI.Label(new Rect(x + 20, y + 38, 710, 23), "Read-only library preview  |  Gameplay changes disabled");
+                if (!keyboardUnavailable)
+                    GUI.Label(new Rect(x + 20, y + 60, 710, 20), "F6 Library    F7 Profiles    F8 Compatibility    F9 Close");
                 if (GUI.Button(new Rect(x + w - 94, y + 20, 74, 30), "Close"))
                 {
                     pointer?.Cancel();

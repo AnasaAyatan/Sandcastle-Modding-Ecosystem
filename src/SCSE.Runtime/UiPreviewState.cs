@@ -30,6 +30,11 @@ public sealed class UiPreviewState
         Page = UiPreviewPage.Library;
         Offset = 0;
     }
+    public void Toggle()
+    {
+        if (Visible) Close();
+        else Open();
+    }
     public void Close()
     {
         Visible = false;
