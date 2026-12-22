@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Sandcastle.Mods.Infrastructure;
+using Sandcastle.Mods.Runtime;
 
 internal static class UiInteropTests
 {
@@ -22,6 +23,39 @@ internal static class UiInteropTests
             throw new Exception("Invalid UI interop accepted.");
         }
 
+        test("UI preview opens, navigates, closes and reopens", () =>
+        {
+            var state = new UiPreviewState();
+            state.ObserveScene(10);
+            Check(!state.Visible && !state.Dismissed);
+            state.Open();
+            state.ShowCompatibility(true);
+            Check(state.Visible && state.CompatibilityPage);
+            state.Close();
+            Check(!state.Visible && !state.CompatibilityPage);
+            state.Open();
+            Check(state.Visible && !state.CompatibilityPage);
+        });
+        test("UI preview dismisses after active scene changes following activation", () =>
+        {
+            var state = new UiPreviewState();
+            state.ObserveScene(1);
+            state.ObserveScene(2); // initial splash transition
+            Check(!state.Dismissed);
+            state.Open();
+            state.Close();
+            state.ObserveScene(3);
+            state.Open();
+            Check(state.Dismissed && !state.Visible);
+        });
+        test("UI preview manual dismissal is permanent for the launch", () =>
+        {
+            var state = new UiPreviewState();
+            state.Open();
+            state.Dismiss();
+            state.Open();
+            Check(state.Dismissed && !state.Visible);
+        });
         test("UI metadata audit reports missing modules without enabling runtime", () => Fixture(root =>
         {
             var result = UiInteropAudit.Inspect(root);

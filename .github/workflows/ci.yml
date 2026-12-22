@@ -40,6 +40,8 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) "scripts/Prepare-RuntimeDiagnostic.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -ne 0) { $errors | Format-List | Out-String | Write-Host; throw "PowerShell parse errors." }
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) "scripts/Prepare-UiPreview.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -ne 0) { $errors | Format-List | Out-String | Write-Host; throw "UI preview preparation parse errors." }
 
   runtime-preparation-guards:
     runs-on: windows-latest

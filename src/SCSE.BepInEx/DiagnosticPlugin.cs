@@ -45,11 +45,33 @@ public sealed class DiagnosticPlugin : BasePlugin
                 operatingSystem = OperatingSystem.IsWindows() ? "windows" : "other",
                 processId = Environment.ProcessId, assemblyHashes = hashes
             }));
+#if SCMM_UI_PREVIEW
+            // Build-specific preview, not gameplay runtime activation.
+            if (result.BaselineMatches && result.BuildId == "27471280" &&
+                OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
+            {
+                UiPreviewLog.Sink = Log;
+                try
+                {
+                    AddComponent<UiPreviewBehaviour>();
+                    Log.LogInfo("scmm.ui-preview.registered");
+                }
+                catch (Exception error)
+                {
+                    Log.LogWarning("scmm.ui-preview.registration-failed: " + error.GetType().Name);
+                }
+            }
+            else Log.LogWarning("scmm.ui-preview.blocked: build or architecture mismatch");
+#endif
         }
         catch (Exception e)
         {
             Log.LogWarning($"SCSE diagnostic failed ({e.GetType().Name}); runtime disabled.");
         }
+#if SCMM_UI_PREVIEW
+        Log.LogInfo("SCSE/SCMM developer preview only: no gameplay hooks, mods or save writes activated.");
+#else
         Log.LogInfo("SCSE/SCMM diagnostic only: no hooks, gameplay mods, saves, or UI changes activated.");
+#endif
     }
 }

@@ -34,3 +34,55 @@ the finished manager if supported; immediate-mode GUI is an optional
 developer preview only, not the final design. Verify the exact API and
 scene before installing it; unknown game builds must not activate
 game-dependent UI features. Retain the separate offline recovery manager.
+
+## Local developer visual prototype
+
+The actual metadata audit found all nine reviewed Unity modules and three
+menu candidate type names. The verified first SCSE launch preserved all
+non-log save files. The new visual prototype is an explicit build mode
+(`EnableUiPreview=true`), compiled locally against the private generated
+interop DLLs from trial 004. The default adapter remains diagnostic-only.
+BepInEx registers an injected MonoBehaviour; IMGUI renders a small Mods
+launcher and a read-only Overview/Compatibility panel with Close and
+Hide controls. No game-specific class references or Harmony patches,
+cursor changes, input hooks, world operations or vault writes are made.
+
+This is a developer test, not verified title-scene integration. The launcher
+may be visible during startup scenes and in other scenes until activated,
+so test only at the title menu and never load a world. After the operator
+opens the panel, any active scene-handle change permanently dismisses it.
+The preview is gated at initialization on the exact observed game build,
+Windows x64, and successful preflight. Game updates remain fail-closed.
+No proprietary assemblies are committed or included in release artifacts.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Prepare-UiPreview.ps1 -GameDirectory "$gameDir" -PriorStage "$stage" -PriorTrial "$priorTrial" -LoaderZip "$zip"
+```
+
+The preparation script repeats the previous diagnostic evidence verification,
+verifies the loader ZIP fingerprint, compiles using genuine local references,
+creates a separated stage, rehearses root movement/quarantine, and takes a
+fresh installation inventory. It never installs or starts the game. The
+ordinary CI build does not have the proprietary generated Unity references;
+CI tests the read-only navigation model and normal adapter, while actual
+preview compilation and runtime must be checked on the developer PC.
+
+The preview-specific trial command requires a freshly verified save snapshot,
+a new local session, an unchanged inventory, and the explicit confirmation
+flag. It checks the managed adapter metadata for the preview behaviour
+before moving any file. The normal diagnostic trial rejects a preview
+adapter and the preview trial rejects a normal diagnostic adapter. Journal
+schema 3 records the preview trial. Full root quarantine recovery remains
+available for all three trial types.
+
+```powershell
+dotnet run --project src/SCMM.Cli -c Release --no-build -- trial-install-ui-preview "$gameDir" compatibility/builds.json "$previewStage" "$inventory" "$saveDir" "$snapshot" "$session" --confirm-ui-preview-only
+dotnet run --project src/SCMM.Cli -c Release --no-build -- trial-recover "$session"
+```
+
+A fresh single-launch log should include registration, GUI callback and
+open/close events. Verify a visible Mods launcher, overview and compatibility
+navigation, closing, title-menu functionality, full recovery, and save bytes.
+Only after the visual test succeeds should SCMM attach to an actual
+menu lifecycle or expose the configured mod library. No gameplay mods,
+profiles or package installation are enabled by this UI preview.

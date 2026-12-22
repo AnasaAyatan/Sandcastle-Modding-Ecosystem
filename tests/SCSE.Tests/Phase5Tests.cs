@@ -128,6 +128,12 @@ internal static class Phase5Tests
                 Check(File.ReadAllText(Path.Combine(source, "world.sav")) == "inert synthetic save");
                 File.Delete(Path.Combine(game, "unknown.txt")); // synthetic fixture only
                 Check(RuntimeLoaderTrial.Recover(session).Unchanged);
+                // Genuine normal diagnostic adapter must not be accepted by preview-only mode.
+                RuntimeLoaderTrial.CheckAdapterMode(realStage, includeDiagnostic: true, uiPreview: false);
+                bool wrongModeRejected = false;
+                try { RuntimeLoaderTrial.CheckAdapterMode(realStage, includeDiagnostic: true, uiPreview: true); }
+                catch (InvalidDataException) { wrongModeRejected = true; }
+                Check(wrongModeRejected);
                 var diagnosticSession = Path.Combine(root, "diagnostic-trial");
                 RuntimeLoaderTrial.Install(game, catalog, realStage, inventory, source, snapshot, diagnosticSession, includeDiagnostic: true);
                 var pluginDir = Path.Combine(game, "BepInEx", "plugins", "SCSE");

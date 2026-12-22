@@ -70,6 +70,10 @@ public static class UiInteropAudit
         catch (BadImageFormatException e) { throw new InvalidDataException("Invalid managed interop metadata.", e); }
     }
 
+    internal static bool IsPreviewAdapter(string path) => ReadMetadata(path, "SCSE.BepInEx", reader =>
+        reader.TypeDefinitions.Any(h => TypeName(reader, reader.GetTypeDefinition(h)) ==
+            "Sandcastle.Mods.BepInExAdapter.UiPreviewBehaviour"));
+
     private static string TypeName(MetadataReader reader, TypeDefinition type)
     {
         var ns = reader.GetString(type.Namespace);

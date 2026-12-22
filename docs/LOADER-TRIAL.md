@@ -141,8 +141,9 @@ record matched all five staged assembly fingerprints; CLI verification
 reported `EvidenceMatched: true`, empty issues, and disabled runtime.
 The developer confirmed that the normal main menu appeared. Journal
 recovery reported an unchanged full original game inventory. The test
-procedure requested no world loading. Post-trial local save comparison
-remains a separate verification step.
+procedure requested no world loading. Post-trial local save comparison passed: all six files were
+backed up and verified, with only the two Unity log files changed,
+and the directory structure unchanged.
 
 This is evidence of the diagnostic entrypoint and title-menu startup,
 not permission to enable gameplay hooks or compatibility with saved worlds.

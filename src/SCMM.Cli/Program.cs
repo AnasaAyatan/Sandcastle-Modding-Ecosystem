@@ -189,6 +189,20 @@ try
                 ScseInstalled = false, RuntimeEnabled = false }, new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
+        case ["trial-install-ui-preview", var game, var catalog, var stage, var inventory, var save, var snapshot, var session, "--confirm-ui-preview-only"]:
+        {
+            var directory = RuntimeLoaderTrial.Install(game, catalog, stage, inventory, save, snapshot, session,
+                includeDiagnostic: true, uiPreview: true);
+            Console.WriteLine(JsonSerializer.Serialize(new { State = "ui-preview-installed-no-launch", Session = directory,
+                UiPreview = true, GameplayModsEnabled = false, RuntimeEnabled = false }, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["trial-rehearse-ui-preview", var stage]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { PayloadFiles = RuntimeLoaderTrial.Rehearse(stage, includeDiagnostic: true, uiPreview: true),
+                State = "synthetic-ui-preview-rehearsal-recovered", RuntimeEnabled = false }));
+            return 0;
+        }
         case ["trial-install-diagnostic", var game, var catalog, var stage, var inventory, var save, var snapshot, var session, "--confirm-diagnostic-only"]:
         {
             var directory = RuntimeLoaderTrial.Install(game, catalog, stage, inventory, save, snapshot, session, includeDiagnostic: true);
@@ -381,6 +395,8 @@ try
             Console.WriteLine("trial-rehearse-loader <stage>");
             Console.WriteLine("trial-install-diagnostic <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-diagnostic-only");
             Console.WriteLine("trial-rehearse-diagnostic <stage>");
+            Console.WriteLine("trial-install-ui-preview <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-ui-preview-only");
+            Console.WriteLine("trial-rehearse-ui-preview <stage>");
             Console.WriteLine("trial-recover <session>");
             Console.WriteLine("loader-candidate");
             Console.WriteLine("inspect-ui-interop <private-generated-interop-directory>");
