@@ -132,3 +132,17 @@ Verify the log from this single launch, the full installation comparison,
 menu appearance, and any non-log save differences. A matching diagnostic
 record does not enable runtime features. Keep the journal, stage, backups,
 and generated game assemblies private.
+
+### Observed result: diagnostic trial 004
+
+On the same observed Steam build 27471280, BepInEx 794 reported one
+plugin and loaded SCSE & SCMM Diagnostics 0.10.0. The diagnostic v2
+record matched all five staged assembly fingerprints; CLI verification
+reported `EvidenceMatched: true`, empty issues, and disabled runtime.
+The developer confirmed that the normal main menu appeared. Journal
+recovery reported an unchanged full original game inventory. The test
+procedure requested no world loading. Post-trial local save comparison
+remains a separate verification step.
+
+This is evidence of the diagnostic entrypoint and title-menu startup,
+not permission to enable gameplay hooks or compatibility with saved worlds.

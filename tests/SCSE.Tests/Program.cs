@@ -157,5 +157,6 @@ Phase4Tests.Run(Test);
 Phase5Tests.Run(Test);
 DeploymentTests.Run(Test);
 SaveProtectionTests.Run(Test);
+UiInteropTests.Run(Test);
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

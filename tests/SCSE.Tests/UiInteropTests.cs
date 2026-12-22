@@ -1,0 +1,62 @@
+using System.Security.Cryptography;
+using Sandcastle.Mods.Infrastructure;
+
+internal static class UiInteropTests
+{
+    public static void Run(Action<string, Action> test)
+    {
+        void Check(bool result)
+        {
+            if (!result) throw new InvalidDataException("Assertion failed.");
+        }
+        void Fixture(Action<string> inspect)
+        {
+            var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "scmm-ui-test-" + Guid.NewGuid().ToString("N"))).FullName;
+            try { inspect(root); }
+            finally { Directory.Delete(root, true); }
+        }
+        void Reject(Action action)
+        {
+            try { action(); }
+            catch (InvalidDataException) { return; }
+            throw new Exception("Invalid UI interop accepted.");
+        }
+
+        test("UI metadata audit reports missing modules without enabling runtime", () => Fixture(root =>
+        {
+            var result = UiInteropAudit.Inspect(root);
+            Check(result.Modules.Length > 0 && result.Modules.All(m => !m.Present));
+            Check(!result.GameAssemblyPresent && !result.RuntimeEnabled && !result.InstallAuthorized);
+            Check(!Directory.EnumerateFileSystemEntries(root).Any());
+        }));
+
+        test("UI metadata audit inspects actual managed metadata without modifying file", () => Fixture(root =>
+        {
+            var assembly = typeof(UiInteropTests).Assembly;
+            string name = assembly.GetName().Name!;
+            var path = Path.Combine(root, name + ".dll");
+            File.Copy(assembly.Location, path);
+            var before = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+            var report = UiInteropAudit.InspectModule(root, name, new[] {
+                ("UiInteropTests", new[] {"Run", "MissingMethod"}),
+                ("MissingType", Array.Empty<string>())
+            });
+            Check(report.Present && report.Types[0].Present && !report.Types[1].Present);
+            Check(report.Types[0].PublicMethods.SequenceEqual(new[] {"Run"}));
+            Check(report.Types[0].MissingMethods.SequenceEqual(new[] {"MissingMethod"}));
+            Check(before == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));
+        }));
+
+        test("UI metadata audit refuses malformed PE metadata", () => Fixture(root =>
+        {
+            File.WriteAllText(Path.Combine(root, "UnityEngine.CoreModule.dll"), "not a managed assembly");
+            Reject(() => UiInteropAudit.Inspect(root));
+        }));
+
+        test("UI metadata audit refuses wrong assembly identity", () => Fixture(root =>
+        {
+            File.Copy(typeof(UiInteropTests).Assembly.Location, Path.Combine(root, "UnityEngine.CoreModule.dll"));
+            Reject(() => UiInteropAudit.Inspect(root));
+        }));
+    }
+}
