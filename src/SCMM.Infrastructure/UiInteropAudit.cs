@@ -6,6 +6,13 @@ namespace Sandcastle.Mods.Infrastructure;
 
 public sealed record UiTypeObservation(string Type, bool Present, string[] PublicMethods, string[] MissingMethods);
 public sealed record UiModuleObservation(string Module, bool Present, UiTypeObservation[] Types);
+public sealed record MenuTypeObservation(string Type, bool Present, string[] BaseChain, string[] LifecycleMethods,
+    int MatchingMethodCount, string[] UiFields, int MatchingFieldCount);
+public sealed record MenuInteropReport(string Status, MenuTypeObservation[] Candidates, UiModuleObservation[] VisualApis)
+{
+    public bool RuntimeEnabled => false;
+    public bool InstallAuthorized => false;
+}
 public sealed record UiInteropReport(string Status, UiModuleObservation[] Modules,
     string[] GameMenuCandidates, int GameMenuCandidateCount, bool GameAssemblyPresent)
 {
@@ -21,6 +28,22 @@ public static class UiInteropAudit
     private const int MaxTypes = 100_000;
     private const int MaxMethods = 500_000;
     private const int MaxCandidates = 60;
+    private static readonly string[] MenuTargets = { "LayoutMainMenu", "MainMenuTools" };
+    private static readonly (string Module, (string Type, string[] Methods)[] Types)[] VisualTargets =
+    {
+        ("UnityEngine.CoreModule", new[] {
+            ("UnityEngine.Texture2D", new[] {"get_whiteTexture"}),
+            ("UnityEngine.Color", Array.Empty<string>()),
+            ("UnityEngine.Matrix4x4", new[] {"TRS"}),
+            ("UnityEngine.Vector3", Array.Empty<string>()),
+            ("UnityEngine.Quaternion", new[] {"get_identity"})
+        }),
+        ("UnityEngine.IMGUIModule", new[] {
+            ("UnityEngine.GUI", new[] {"DrawTexture","get_color","set_color","get_matrix","set_matrix","get_skin","get_depth","set_depth"}),
+            ("UnityEngine.GUIStyle", new[] {"get_fontSize","set_fontSize","get_normal","set_alignment"}),
+            ("UnityEngine.GUIUtility", new[] {"ScaleAroundPivot"})
+        })
+    };
     private static readonly (string Module, (string Type, string[] Methods)[] Types)[] Targets =
     {
         ("UnityEngine.CoreModule", new[] {
@@ -106,6 +129,120 @@ public static class UiInteropAudit
             return new UiModuleObservation(module, true, targets.Select(t => results.GetValueOrDefault(t.Type) ??
                 new UiTypeObservation(t.Type, false, Array.Empty<string>(), t.Methods)).ToArray());
         });
+    }
+
+    // Names and signatures only; never reads method bodies or resolves assemblies.
+    private static string ReferenceName(MetadataReader reader, TypeReference type)
+    {
+        var ns = reader.GetString(type.Namespace);
+        var name = reader.GetString(type.Name);
+        return ns.Length == 0 ? name : ns + "." + name;
+    }
+
+    private sealed class NameProvider : ISignatureTypeProvider<string, int>
+    {
+        public string GetArrayType(string elementType, ArrayShape shape) => elementType + "[" + new string(',', Math.Clamp(shape.Rank - 1, 0, 32)) + "]";
+        public string GetByReferenceType(string elementType) => elementType + "&";
+        public string GetFunctionPointerType(MethodSignature<string> signature) => "method-pointer";
+        public string GetGenericInstantiation(string genericType, System.Collections.Immutable.ImmutableArray<string> typeArguments) =>
+            genericType + "<" + string.Join(", ", typeArguments) + ">";
+        public string GetGenericMethodParameter(int genericContext, int index) => "!!" + index;
+        public string GetGenericTypeParameter(int genericContext, int index) => "!" + index;
+        public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => unmodifiedType;
+        public string GetPinnedType(string elementType) => elementType;
+        public string GetPointerType(string elementType) => elementType + "*";
+        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
+        public string GetSZArrayType(string elementType) => elementType + "[]";
+        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) =>
+            TypeName(reader, reader.GetTypeDefinition(handle));
+        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) =>
+            ReferenceName(reader, reader.GetTypeReference(handle));
+        public string GetTypeFromSpecification(MetadataReader reader, int genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
+            genericContext < 16 ? reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext + 1) : "(nested signature)";
+    }
+
+    private static string Safe(string value) => value.Length <= 320 && !value.Any(char.IsControl)
+        ? value : "(long or non-printable metadata omitted)";
+
+    internal static MenuTypeObservation[] InspectMenuTypes(string root, string module, string[] targets)
+    {
+        var path = Path.Combine(root, module + ".dll");
+        if (!DiagnosticStage.Exists(path))
+            return targets.Select(n => new MenuTypeObservation(n, false, Array.Empty<string>(), Array.Empty<string>(),
+                0, Array.Empty<string>(), 0)).ToArray();
+        return ReadMetadata(path, module, reader =>
+        {
+            var provider = new NameProvider();
+            bool Relevant(string name) => new[] { "Awake", "Start", "OnEnable", "OnDisable", "OnDestroy", "Initialize", "Init", "Show", "Hide", "Open", "Close",
+                "Menu", "Layout", "Button", "Panel", "Visual", "Root", "Activate", "Deactivate", "Enable", "Disable", "Display", "Bind", "Refresh", "Create", "Attach", "Detach" }
+                .Any(term => name.Contains(term, StringComparison.OrdinalIgnoreCase));
+            return targets.Select(target =>
+            {
+                var matches = reader.TypeDefinitions.Where(h => TypeName(reader, reader.GetTypeDefinition(h)) == target).ToArray();
+                if (matches.Length == 0)
+                    return new MenuTypeObservation(target, false, Array.Empty<string>(), Array.Empty<string>(), 0, Array.Empty<string>(), 0);
+                if (matches.Length != 1) throw new InvalidDataException("Ambiguous menu type.");
+                var chain = new List<string>();
+                var methods = new List<string>();
+                var fields = new List<string>();
+                int methodCount = 0, fieldCount = 0;
+                var seen = new HashSet<TypeDefinitionHandle>();
+                var current = matches[0];
+                // Include local base-class lifecycle methods, but stop at an external reference.
+                while (seen.Count < 8 && seen.Add(current))
+                {
+                    var def = reader.GetTypeDefinition(current);
+                    var owner = TypeName(reader, def);
+                    foreach (var mh in def.GetMethods())
+                    {
+                        var m = reader.GetMethodDefinition(mh);
+                        var name = reader.GetString(m.Name);
+                        if (!Relevant(name) && name != ".ctor") continue;
+                        methodCount++;
+                        if (methods.Count >= 64) continue;
+                        var sig = m.DecodeSignature(provider, 0);
+                        string access = (m.Attributes & MethodAttributes.MemberAccessMask).ToString();
+                        string kind = (m.Attributes & MethodAttributes.Static) != 0 ? "static" : "instance";
+                        methods.Add(Safe($"{access} {kind} {sig.ReturnType} {owner}.{name}({string.Join(", ", sig.ParameterTypes)})"));
+                    }
+                    foreach (var fh in def.GetFields())
+                    {
+                        var f = reader.GetFieldDefinition(fh);
+                        var name = reader.GetString(f.Name);
+                        // Ignore generated native pointer and internal bookkeeping fields.
+                        if (name.StartsWith("Native", StringComparison.Ordinal) || !Relevant(name)) continue;
+                        fieldCount++;
+                        if (fields.Count >= 40) continue;
+                        fields.Add(Safe($"{(f.Attributes & FieldAttributes.FieldAccessMask)} {f.DecodeSignature(provider, 0)} {owner}.{name}"));
+                    }
+                    var b = def.BaseType;
+                    if (b.IsNil) break;
+                    if (b.Kind == HandleKind.TypeDefinition)
+                    {
+                        current = (TypeDefinitionHandle)b;
+                        chain.Add(Safe(TypeName(reader, reader.GetTypeDefinition(current))));
+                    }
+                    else
+                    {
+                        chain.Add(Safe(b.Kind == HandleKind.TypeReference
+                            ? ReferenceName(reader, reader.GetTypeReference((TypeReferenceHandle)b))
+                            : b.Kind == HandleKind.TypeSpecification
+                                ? reader.GetTypeSpecification((TypeSpecificationHandle)b).DecodeSignature(provider, 0)
+                                : "(unsupported base metadata)"));
+                        break;
+                    }
+                }
+                return new MenuTypeObservation(target, true, chain.ToArray(), methods.ToArray(), methodCount, fields.ToArray(), fieldCount);
+            }).ToArray();
+        });
+    }
+
+    public static MenuInteropReport InspectMenu(string interopDirectory)
+    {
+        var root = DiagnosticStage.LocalRoot(interopDirectory);
+        DiagnosticStage.CheckAncestors(root);
+        return new("metadata-only-unverified", InspectMenuTypes(root, "Assembly-CSharp", MenuTargets),
+            VisualTargets.Select(t => InspectModule(root, t.Module, t.Types)).ToArray());
     }
 
     public static UiInteropReport Inspect(string interopDirectory)

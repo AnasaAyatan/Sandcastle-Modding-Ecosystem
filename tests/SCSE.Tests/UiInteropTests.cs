@@ -81,6 +81,28 @@ internal static class UiInteropTests
             Check(before == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));
         }));
 
+        test("menu signature audit identifies inheritance and overloaded lifecycle without executing code", () => Fixture(root =>
+        {
+            var assembly = typeof(UiInteropTests).Assembly;
+            string name = assembly.GetName().Name!;
+            var path = Path.Combine(root, name + ".dll");
+            File.Copy(assembly.Location, path);
+            var before = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+            var report = UiInteropAudit.InspectMenuTypes(root, name, new[] {"MenuAuditFixture", "MissingMenu"});
+            Check(report[0].Present && !report[1].Present);
+            Check(report[0].BaseChain.Contains("MenuAuditBase"));
+            Check(report[0].LifecycleMethods.Any(m => m.Contains("MenuAuditFixture.Open(Int32)", StringComparison.Ordinal)));
+            Check(report[0].LifecycleMethods.Any(m => m.Contains("MenuAuditFixture.Open(String)", StringComparison.Ordinal)));
+            Check(report[0].LifecycleMethods.Any(m => m.Contains("MenuAuditBase.Close()", StringComparison.Ordinal)));
+            Check(report[0].UiFields.Any(f => f.Contains("MenuButton", StringComparison.Ordinal)));
+            Check(before == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));
+        }));
+        test("menu signature audit reports missing game metadata without enabling runtime", () => Fixture(root =>
+        {
+            var report = UiInteropAudit.InspectMenu(root);
+            Check(report.Candidates.Length == 2 && report.Candidates.All(c => !c.Present));
+            Check(!report.RuntimeEnabled && !report.InstallAuthorized);
+        }));
         test("UI metadata audit refuses malformed PE metadata", () => Fixture(root =>
         {
             File.WriteAllText(Path.Combine(root, "UnityEngine.CoreModule.dll"), "not a managed assembly");
@@ -93,4 +115,15 @@ internal static class UiInteropTests
             Reject(() => UiInteropAudit.Inspect(root));
         }));
     }
+}
+
+internal class MenuAuditBase
+{
+    public void Close() { }
+}
+internal sealed class MenuAuditFixture : MenuAuditBase
+{
+    public string MenuButton = "synthetic";
+    public void Open(int index) => _ = index;
+    public void Open(string name) => _ = name;
 }

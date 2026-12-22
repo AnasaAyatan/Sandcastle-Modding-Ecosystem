@@ -228,6 +228,11 @@ try
             Console.WriteLine(JsonSerializer.Serialize(diff, new JsonSerializerOptions { WriteIndented = true }));
             return diff.Unchanged ? 0 : 2;
         }
+        case ["inspect-menu-interop", var menuInterop]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(UiInteropAudit.InspectMenu(menuInterop), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
         case ["inspect-ui-interop", var interop]:
         {
             Console.WriteLine(JsonSerializer.Serialize(UiInteropAudit.Inspect(interop), new JsonSerializerOptions { WriteIndented = true }));
@@ -400,6 +405,7 @@ try
             Console.WriteLine("trial-recover <session>");
             Console.WriteLine("loader-candidate");
             Console.WriteLine("inspect-ui-interop <private-generated-interop-directory>");
+            Console.WriteLine("inspect-menu-interop <private-generated-interop-directory>");
             Console.WriteLine("runtime-inventory-capture <steam-game-directory> <catalog-json> <stage> <new-inventory-json>");
             Console.WriteLine("runtime-inventory-compare <steam-game-directory> <catalog-json> <inventory-json>");
             Console.WriteLine("verify-runtime-evidence <stage-directory> <steam-game-directory> <observation-catalog-json> <single-launch-log>");

@@ -98,3 +98,32 @@ analysis stays enabled; neither the original loader nor generated game DLLs
 are modified. CI builds an inert synthetic conflicting-attribute fixture
 against the exact same shim and alias pattern. This is a regression build,
 not a substitute for compiling and launching against the actual game.
+
+### Trial 005 result and native menu discovery
+
+On observed Steam build 27471280, the developer's screenshot and runtime
+log confirm registration of the preview component, OnGUI invocation and
+opening of the SCMM panel in scene Beach. The five-file diagnostic evidence
+matched, and journal recovery reported the original installation inventory
+unchanged. The screenshot shows an undersized, translucent panel requiring
+larger responsive typography and a more opaque background. The provided
+log contains no close event; closing/reopening and post-trial save integrity
+are not yet established. This is not proof of native menu lifecycle detection.
+
+Before attaching a player-facing menu to the game, inspect just the two
+observed candidates and their local base-class chain using the private
+quarantined interop metadata:
+
+```powershell
+dotnet run --project src/SCMM.Cli -c Release --no-build -- inspect-menu-interop "$PWD\local\ui-preview-trial-005\quarantine\BepInEx\interop"
+```
+
+This read-only report identifies relevant member signatures (including
+overloads and static/instance access), candidate UI fields and available
+scaling/appearance API method names. No game method bodies are inspected,
+and no managed game assembly is loaded or redistributed. The report is
+bounded, so absence of a member from the report is not proof of absence
+from the entire game. The Beach scene alone is not a verified title-menu
+gate. Prefer confirming a real menu lifecycle/component over using a
+scene-name heuristic. Keep all gameplay hooks, mod activation and
+save-changing features disabled while this work is in progress.
