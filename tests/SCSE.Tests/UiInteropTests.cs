@@ -76,6 +76,39 @@ internal static class UiInteropTests
             state.SelectPage(UiPreviewPage.Profiles);
             Check(state.Offset == 0 && state.Page == UiPreviewPage.Profiles);
         });
+        test("UI navigation hit targets match scaled render bounds", () =>
+        {
+            foreach (var screen in new[] { (960, 540), (1920, 1080), (2560, 1080), (1280, 720) })
+            {
+                var layout = new UiPreviewLayout(screen.Item1, screen.Item2);
+                foreach (var control in new[] { UiPreviewControl.Library, UiPreviewControl.Profiles,
+                    UiPreviewControl.Compatibility, UiPreviewControl.Refresh })
+                {
+                    var rect = layout.Bounds(control);
+                    float x = (rect.X + rect.Width / 2) * layout.Scale;
+                    float y = (rect.Y + rect.Height / 2) * layout.Scale;
+                    Check(layout.Hit(x, y) == control && layout.InPanel(x, y));
+                }
+                Check(layout.Hit(0, 0) == UiPreviewControl.None);
+                Check(layout.Hit((layout.X + 190) * layout.Scale, (layout.Y + 97) * layout.Scale)
+                    == UiPreviewControl.None);
+            }
+        });
+        test("UI pointer navigation requires matched press and release", () =>
+        {
+            var pointer = new UiPreviewPointer();
+            Check(pointer.Release(UiPreviewControl.Profiles) == UiPreviewControl.None);
+            Check(pointer.Press(UiPreviewControl.Profiles));
+            Check(pointer.Release(UiPreviewControl.Profiles) == UiPreviewControl.Profiles);
+            Check(pointer.Release(UiPreviewControl.Profiles) == UiPreviewControl.None);
+            Check(pointer.Press(UiPreviewControl.Library));
+            Check(pointer.Release(UiPreviewControl.Compatibility) == UiPreviewControl.None);
+            Check(!pointer.Press(UiPreviewControl.None));
+            Check(pointer.Release(UiPreviewControl.Refresh) == UiPreviewControl.None);
+            Check(pointer.Press(UiPreviewControl.Refresh));
+            pointer.Cancel();
+            Check(pointer.Release(UiPreviewControl.Refresh) == UiPreviewControl.None);
+        });
         test("UI view parses bounded offline package and profile metadata", () =>
         {
             var result = UiLibraryViewReader.Parse(JsonSerializer.SerializeToUtf8Bytes(Sample()), "27471280");

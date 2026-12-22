@@ -173,3 +173,26 @@ Game.MainMenu() and GameMenu.MainMenu(). The focused menu metadata report
 now includes these two owner types, in addition to the original candidates.
 Neither method is hooked: the signatures establish candidates only, not
 when the game is at its title menu or when it leaves that menu.
+
+
+### Trial 006 navigation follow-up
+
+The corrected preview built against actual Unity references; 214 offline
+tests passed and the staged 232-file payload recovered in rehearsal.
+The developer screenshot confirmed rendering, scaling, the opaque panel,
+and the actual two-package offline view. The quarantined runtime log
+confirmed registration, opening and closing, but contained no Profiles,
+Compatibility or Refresh activation; tab interaction was reported broken.
+The exact native input failure remains unverified.
+
+The revised preview shares virtual tab rectangles between drawing and
+hit testing. OnGUI reads only left mouse press/release events in the open
+preview, in an unscaled coordinate frame, and consumes only presses on
+its own navigation controls and matched releases. Already consumed events
+are not acted upon. The existing GUI.Button controls provide a fallback;
+the log records at most 32 left-button events while the panel is open,
+including in-window coordinates, event type and hit target, not user content. No global input hooks or native game menu patches are installed.
+Column headers now use the same coordinates as the rows. Test with the
+updated build in a separate trial after verifying the previous recovery
+and save snapshot. Actual input interop compilation and behavior still
+require local verification.

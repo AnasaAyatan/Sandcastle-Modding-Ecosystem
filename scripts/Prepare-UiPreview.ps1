@@ -31,6 +31,13 @@ try {
     $catalog = Join-Path $root 'compatibility/builds.json'
     Invoke-Cli @('verify-runtime-evidence', $PriorStage, $GameDirectory, $catalog, $log)
     Invoke-Cli @('inspect-menu-owners', $interop)
+    $audit = (Invoke-Cli @('inspect-ui-interop', $interop) | Out-String | ConvertFrom-Json)
+    $eventApi = $audit.Modules | Where-Object { $_.Module -eq 'UnityEngine.IMGUIModule' } |
+        ForEach-Object { $_.Types | Where-Object { $_.Type -eq 'UnityEngine.Event' } }
+    $eventApi | ConvertTo-Json -Depth 4
+    if (!$eventApi -or !$eventApi.Present -or @($eventApi.MissingMethods).Count -ne 0) {
+        throw 'Required local Unity Event metadata is incomplete; preview needs review.'
+    }
     $candidate = (Invoke-Cli @('loader-candidate') | Out-String | ConvertFrom-Json)
     if ($candidate.Build -ne 794 -or $candidate.Sha256 -notmatch '^[A-F0-9]{64}$') { throw 'Preview requires reviewed loader 794.' }
     $local = Join-Path $root 'local'

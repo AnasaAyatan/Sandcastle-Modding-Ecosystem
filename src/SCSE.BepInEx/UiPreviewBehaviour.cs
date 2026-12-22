@@ -23,6 +23,8 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
     private int? loggedScene;
     private bool drew;
     private UiLibraryView? view;
+    private UiPreviewPointer? pointer;
+    private int pointerLogs;
     private string viewStatus = "No offline library view published.";
     public UiPreviewBehaviour(IntPtr pointer) : base(pointer) { }
 
@@ -40,6 +42,74 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
         {
             viewStatus = "Library view unavailable — publish it with the standalone manager.";
             UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.view-unavailable: " + e.GetType().Name);
+        }
+    }
+
+    [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
+    private void ActivateControl(UiPreviewState nav, UiPreviewControl control)
+    {
+        if (control == UiPreviewControl.Refresh)
+        {
+            RefreshView(nav);
+            UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.refreshed");
+            return;
+        }
+        UiPreviewPage? page = control switch
+        {
+            UiPreviewControl.Library => UiPreviewPage.Library,
+            UiPreviewControl.Profiles => UiPreviewPage.Profiles,
+            UiPreviewControl.Compatibility => UiPreviewPage.Compatibility,
+            _ => null
+        };
+        if (page.HasValue)
+        {
+            nav.SelectPage(page.Value);
+            UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.page: " + page.Value);
+        }
+    }
+
+    [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
+    private void RouteNavigation(UiPreviewState nav, UiPreviewLayout layout)
+    {
+        var input = pointer ??= new UiPreviewPointer();
+        if (!nav.Visible || nav.Dismissed)
+        {
+            input.Cancel();
+            return;
+        }
+        // Read the event with an unscaled GUI matrix, then test the same
+        // virtual rectangles which are used to draw the navigation buttons.
+        var evt = Event.current;
+        if (evt is null) return;
+        var raw = evt.rawType;
+        if (raw != EventType.MouseDown && raw != EventType.MouseUp) return;
+        if (evt.button != 0) return;
+        var mouse = evt.mousePosition;
+        var target = layout.Hit(mouse.x, mouse.y);
+        var type = evt.type;
+        if (pointerLogs < 32)
+        {
+            pointerLogs++;
+            UiPreviewLog.Sink?.LogInfo($"scmm.ui-preview.pointer: raw={raw} type={type} target={target} inPanel={layout.InPanel(mouse.x, mouse.y)} x={mouse.x:F0} y={mouse.y:F0} scale={layout.Scale:F2}");
+        }
+        // Never act on an event that another handler has already consumed.
+        if (type != raw)
+        {
+            input.Cancel();
+            return;
+        }
+        if (type == EventType.MouseDown)
+        {
+            if (input.Press(target)) evt.Use();
+        }
+        else
+        {
+            var action = input.Release(target);
+            if (action != UiPreviewControl.None)
+            {
+                evt.Use();
+                ActivateControl(nav, action);
+            }
         }
     }
 
@@ -70,13 +140,16 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
             var oldMatrix = GUI.matrix;
             var oldColor = GUI.color;
             int oldDepth = GUI.depth;
-            float scale = Math.Min(width / 960f, height / 540f);
+            var layout = new UiPreviewLayout(width, height);
+            float scale = layout.Scale;
             try
             {
+                GUI.matrix = Matrix4x4.TRS(new Vector3(0, 0, 0), Quaternion.identity, new Vector3(1, 1, 1));
+                RouteNavigation(nav, layout);
                 GUI.matrix = Matrix4x4.TRS(new Vector3(0, 0, 0), Quaternion.identity, new Vector3(scale, scale, 1));
                 GUI.depth = -1000;
                 GUI.color = Color.white;
-                float vw = width / scale, vh = height / scale;
+                float vw = width / scale;
                 if (!nav.Visible)
                 {
                     if (GUI.Button(new Rect(vw - 132, 16, 116, 32), "Mods"))
@@ -88,7 +161,7 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
                     return;
                 }
 
-                float w = 760, h = 438, x = (vw - w) / 2, y = (vh - h) / 2;
+                float w = UiPreviewLayout.PanelWidth, h = UiPreviewLayout.PanelHeight, x = layout.X, y = layout.Y;
                 UiPreviewRenderer.DrawBackground(x, y, w, h);
                 // The observed generated interop exposes no GUIStyle copy constructor.
                 // Keep the default label style; canvas scaling provides readable sizing
@@ -97,25 +170,25 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
                 GUI.Label(new Rect(x + 20, y + 45, 710, 26), "Read-only library preview  |  Gameplay changes disabled");
                 if (GUI.Button(new Rect(x + w - 94, y + 20, 74, 30), "Close"))
                 {
+                    pointer?.Cancel();
                     nav.Close();
                     UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.closed");
                     return;
                 }
-                var pages = new[] { UiPreviewPage.Library, UiPreviewPage.Profiles, UiPreviewPage.Compatibility };
-                for (int i = 0; i < pages.Length; i++)
+                var controls = new[] { UiPreviewControl.Library, UiPreviewControl.Profiles,
+                    UiPreviewControl.Compatibility, UiPreviewControl.Refresh };
+                foreach (var control in controls)
                 {
-                    var page = pages[i];
-                    if (GUI.Button(new Rect(x + 20 + i * 174, y + 82, 166, 31),
-                        (page == nav.Page ? "> " : "") + page))
+                    var bounds = layout.Bounds(control);
+                    string label = control.ToString();
+                    if (control.ToString() == nav.Page.ToString()) label = "> " + label;
+                    // Preserve the native GUI button as a fallback. Explicitly consumed
+                    // pointer events cannot trigger a second activation.
+                    if (GUI.Button(new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height), label))
                     {
-                        nav.SelectPage(page);
-                        UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.page: " + page);
+                        pointer?.Cancel();
+                        ActivateControl(nav, control);
                     }
-                }
-                if (GUI.Button(new Rect(x + w - 108, y + 82, 88, 31), "Refresh"))
-                {
-                    RefreshView(nav);
-                    UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.refreshed");
                 }
                 GUI.Label(new Rect(x + 20, y + 124, w - 40, 25), viewStatus);
                 int count = UiPreviewRenderer.DrawContent(nav, view, x, y, w);
@@ -190,7 +263,9 @@ internal static class UiPreviewRenderer
         }
         if (nav.Page == UiPreviewPage.Library)
         {
-            GUI.Label(new Rect(x + 20, y + 155, w - 40, 22), "Package                                      Version                       Profile status");
+            GUI.Label(new Rect(x + 20, y + 155, 345, 22), "Package");
+            GUI.Label(new Rect(x + 380, y + 155, 150, 22), "Version");
+            GUI.Label(new Rect(x + 535, y + 155, 180, 22), "Profile status");
             int count = view.Packages.Length;
             if (count == 0) GUI.Label(new Rect(x + 20, y + 184, w - 40, 26), "The offline library is empty.");
             for (int i = nav.Offset; i < Math.Min(nav.Offset + 6, count); i++)
