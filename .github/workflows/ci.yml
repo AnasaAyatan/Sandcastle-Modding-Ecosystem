@@ -80,6 +80,9 @@ jobs:
           dotnet build src/SCSE.BepInEx/SCSE.BepInEx.csproj -c Release --source https://api.nuget.org/v3/index.json "-p:BepInExRoot=$refs"
           if ($LASTEXITCODE -ne 0) { throw 'Actual-loader diagnostic compilation failed.' }
           Write-Host 'ACTUAL LOADER ADAPTER BUILD VERIFIED'
+          dotnet build tests/InteropNullableConsumer/InteropNullableConsumer.csproj -c Release --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'Nullable interop alias/shim regression build failed.' }
+          Write-Host 'SYNTHETIC INTEROP NULLABILITY REGRESSION BUILD VERIFIED'
           dotnet build src/SCMM.Cli/SCMM.Cli.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'CLI build failed.' }
           $stage = Join-Path $work 'stage'

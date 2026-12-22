@@ -86,3 +86,15 @@ navigation, closing, title-menu functionality, full recovery, and save bytes.
 Only after the visual test succeeds should SCMM attach to an actual
 menu lifecycle or expose the configured mod library. No gameplay mods,
 profiles or package installation are enabled by this UI preview.
+
+### Preview compile fix: CLR nullable attributes
+
+The first genuine-local-reference preview build passed 205 offline tests
+but failed with CS0656 for the compiler-required NullableAttribute and
+NullableContextAttribute constructors. No trial was installed. Generated
+Unity assemblies now use an explicit compile-time alias, and the optional
+adapter supplies local CLR-compatible nullable metadata attributes. Nullable
+analysis stays enabled; neither the original loader nor generated game DLLs
+are modified. CI builds an inert synthetic conflicting-attribute fixture
+against the exact same shim and alias pattern. This is a regression build,
+not a substitute for compiling and launching against the actual game.

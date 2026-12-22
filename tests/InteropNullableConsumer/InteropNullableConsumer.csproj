@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <DefineConstants>$(DefineConstants);SCMM_TEST_NULLABLE_SHIM</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../InteropNullableFixture/InteropNullableFixture.csproj" Aliases="UnityInterop" />
+    <Compile Include="../../src/SCSE.BepInEx/InteropNullableAttributes.cs" Link="InteropNullableAttributes.cs" />
+  </ItemGroup>
+</Project>

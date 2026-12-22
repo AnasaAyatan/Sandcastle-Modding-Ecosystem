@@ -16,9 +16,9 @@
     <DefineConstants>$(DefineConstants);SCMM_UI_PREVIEW</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(EnableUiPreview)' == 'true'">
-    <Reference Include="UnityEngine.CoreModule" HintPath="$(InteropRoot)/UnityEngine.CoreModule.dll" Private="false" />
-    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(InteropRoot)/UnityEngine.IMGUIModule.dll" Private="false" />
-    <Reference Include="Il2Cppmscorlib" HintPath="$(InteropRoot)/Il2Cppmscorlib.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(InteropRoot)/UnityEngine.CoreModule.dll" Private="false" Aliases="UnityInterop" />
+    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(InteropRoot)/UnityEngine.IMGUIModule.dll" Private="false" Aliases="UnityInterop" />
+    <Reference Include="Il2Cppmscorlib" HintPath="$(InteropRoot)/Il2Cppmscorlib.dll" Private="false" Aliases="UnityInterop" />
     <Reference Include="Il2CppInterop.Runtime" HintPath="$(BepInExRoot)/BepInEx/core/Il2CppInterop.Runtime.dll" Private="false" />
   </ItemGroup>
   <Target Name="RequireLocalInterop" BeforeTargets="ResolveReferences" Condition="'$(EnableUiPreview)' == 'true'">

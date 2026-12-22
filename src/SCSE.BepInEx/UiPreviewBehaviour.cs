@@ -1,9 +1,10 @@
 #if SCMM_UI_PREVIEW
+extern alias UnityInterop;
 using BepInEx.Logging;
 using Sandcastle.Mods.Runtime;
 using Sandcastle.Mods.Sdk;
-using UnityEngine;
-using UnityEngine.SceneManagement;
+using UnityInterop::UnityEngine;
+using UnityInterop::UnityEngine.SceneManagement;
 
 namespace Sandcastle.Mods.BepInExAdapter;
 
