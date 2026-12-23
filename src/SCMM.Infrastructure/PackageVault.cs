@@ -412,7 +412,7 @@ public sealed class PackageVault
         }
         var review = new ManagedRunPlan(build, SdkInfo.ApiVersion, SdkInfo.ProductVersion, UiVaultKey(),
             current.ActiveProfile, current.Revision, Environment.Version.ToString(), hostHashes, items.ToArray());
-        return new(new(ManagedExercise.Digest(review), review), plan, code.ToArray());
+        return new(new(ManagedExercise.Digest(review), review), plan, code.ToArray(), packages.Select(p=>p.Package.Manifest).ToArray());
     }
 
     public SavePlanContext CaptureSavePlan(string build, long? expectedRevision = null)

@@ -1,0 +1,72 @@
+#if SCSE_RELEASE_RUNTIME
+using BepInEx.Logging;
+using Sandcastle.Mods.Infrastructure;
+using Sandcastle.Mods.ManagedHost;
+using Sandcastle.Mods.Runtime;
+
+namespace Sandcastle.Mods.BepInExAdapter;
+
+// Owner-thread bridge. No Harmony patches, game writes, or proprietary references
+// beyond the scene snapshot provided by the existing Unity UI component.
+internal static class RuntimeBridge
+{
+    private static ManualLogSource? log;
+    private static string? build;
+    private static ManagedPlugins.RuntimeSession? session;
+    private static bool attempted, stopped;
+    private static readonly HashSet<string> activeHashes=new(StringComparer.Ordinal);
+    internal static bool IsActive(string hash)=>session is { Running:true } && activeHashes.Contains(hash);
+    private static int? lastHandle;
+    private static string? lastName;
+    internal static string Status { get; private set; }="Runtime unavailable.";
+    internal static void Arm(string buildId, ManualLogSource source)
+    {
+        if(buildId!=ManagedPreviewContract.Build || Environment.Version.Major!=6) return;
+        build=buildId; log=source; Status="Approved profile loads on the first scene.";
+    }
+    internal static void Tick(int handle,string name)
+    {
+        var sink=log;
+        var target=build;
+        if(target is null || sink is null || stopped || string.IsNullOrWhiteSpace(name)) return;
+        try
+        {
+            if(!attempted)
+            {
+                attempted=true;
+                var activation=RuntimeActivation.ReadUser(target);
+                session=ManagedPlugins.Start(activation.Plan,activation.Code,(id,phase,message)=>
+                    sink.LogInfo($"scse.runtime.mod: {id} | {phase} | {message}"));
+                foreach(var item in activation.Document.Plugins) activeHashes.Add(item.ArchiveSha256);
+                Status=$"{session.Count} SCSE mods active | F2: Stop session";
+                sink.LogInfo($"scse.runtime.started: profile={activation.Document.Profile} count={session.Count} review={activation.Document.ReviewSha256}");
+            }
+            if(session is { Running:true } && (lastHandle!=handle || lastName!=name))
+            {
+                lastHandle=handle; lastName=name;
+                session.Observe(handle,name);
+                sink.LogInfo("scse.runtime.scene: "+name);
+            }
+        }
+        catch(Exception error)
+        {
+            sink.LogWarning("scse.runtime.blocked-or-failed: "+error.GetType().Name);
+            Stop();
+            Status="Runtime disabled — review profile or see BepInEx log.";
+        }
+    }
+    internal static void Stop()
+    {
+        if(stopped) return;
+        stopped=true;
+        if(session is not null)
+        {
+            session.Dispose();
+            session=null;
+            log?.LogInfo("scse.runtime.stopped");
+        }
+        activeHashes.Clear();
+        Status="Runtime stopped for this launch.";
+    }
+}
+#endif

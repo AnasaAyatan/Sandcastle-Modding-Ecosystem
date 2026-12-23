@@ -99,6 +99,24 @@ try
                 new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
+        case ["managed-activate", var root, var build, var digest, "--confirm-trusted-code"]:
+        {
+            Console.WriteLine(RuntimeActivationPublisher.Publish(root, build, digest));
+            Console.WriteLine("Approved profile staged for the next compatible runtime launch.");
+            return 0;
+        }
+        case ["managed-inspect-activation", var root, var build]:
+        {
+            var activation=RuntimeActivationPublisher.Verify(root,build);
+            Console.WriteLine(JsonSerializer.Serialize(new { activation.Document.Profile, activation.Document.Revision,
+                activation.Document.ReviewSha256, LoadOrder=activation.Plan.Order },new JsonSerializerOptions { WriteIndented=true }));
+            return 0;
+        }
+        case ["managed-deactivate"]:
+        {
+            Console.WriteLine(RuntimeActivationPublisher.Disable());
+            return 0;
+        }
         case ["managed-exercise", var root, var build, var digest, "--confirm-trusted-code"]:
         {
             var result = ManagedExercise.Run(root, build, digest);
@@ -223,6 +241,19 @@ try
             var directory = RuntimeLoaderTrial.Install(game, catalog, stage, inventory, save, snapshot, session);
             Console.WriteLine(JsonSerializer.Serialize(new { State = "loader-files-installed-no-launch", Session = directory,
                 ScseInstalled = false, RuntimeEnabled = false }, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["trial-install-runtime", var game, var catalog, var stage, var inventory, var save, var snapshot, var session, "--confirm-reviewed-runtime"]:
+        {
+            var directory=RuntimeLoaderTrial.Install(game,catalog,stage,inventory,save,snapshot,session,
+                includeDiagnostic:true,uiPreview:true,releaseRuntime:true);
+            Console.WriteLine(JsonSerializer.Serialize(new { State="runtime-candidate-installed-no-launch", Session=directory }));
+            return 0;
+        }
+        case ["trial-rehearse-runtime", var stage]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { PayloadFiles=RuntimeLoaderTrial.Rehearse(stage,includeDiagnostic:true,uiPreview:true,releaseRuntime:true),
+                State="synthetic-runtime-rehearsal-recovered" }));
             return 0;
         }
         case ["inspect-managed-preview", var stage]:
@@ -455,6 +486,9 @@ try
             Console.WriteLine("vault-list <vault-directory>");
             Console.WriteLine("vault-export-ui-view <vault-directory> <steam-build-id>");
             Console.WriteLine("managed-review <vault-directory> <steam-build-id>");
+            Console.WriteLine("managed-activate <vault-directory> <steam-build-id> <reviewed-sha256> --confirm-trusted-code");
+            Console.WriteLine("managed-deactivate");
+            Console.WriteLine("managed-inspect-activation <vault-directory> <steam-build-id>");
             Console.WriteLine("managed-exercise <vault-directory> <steam-build-id> <reviewed-sha256> --confirm-trusted-code");
             Console.WriteLine("vault-list-ui-drafts");
             Console.WriteLine("vault-review-ui-draft <vault-directory> <steam-build-id> <draft-id>");
@@ -478,6 +512,8 @@ try
             Console.WriteLine("trial-rehearse-loader <stage>");
             Console.WriteLine("trial-install-diagnostic <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-diagnostic-only");
             Console.WriteLine("trial-rehearse-diagnostic <stage>");
+            Console.WriteLine("trial-install-runtime <game> <catalog> <stage> <inventory> <save-source> <snapshot> <session> --confirm-reviewed-runtime");
+            Console.WriteLine("trial-rehearse-runtime <stage>");
             Console.WriteLine("inspect-managed-preview <stage>");
             Console.WriteLine("trial-install-managed-preview <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-embedded-samples-only");
             Console.WriteLine("trial-rehearse-managed-preview <stage>");

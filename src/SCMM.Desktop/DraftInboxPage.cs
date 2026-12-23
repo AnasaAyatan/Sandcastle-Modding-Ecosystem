@@ -20,9 +20,38 @@ internal sealed partial class ManagerWindow
         applyDraftButton = ButtonFor("Apply reviewed draft…", ApplyDraft);
         applyDraftButton.Enabled = false;
         AddRow(t, Actions(ButtonFor("Review draft", ReviewDraft), applyDraftButton));
+        AddRow(t, Actions(ButtonFor("Approve runtime profile…", ApproveRuntimeProfile),
+            ButtonFor("Disable runtime profile…", DisableRuntimeProfile)));
         AddRow(t, draftResult, fill: true);
         draftPicker.SelectedIndexChanged += (_, _) => ClearDraftReview();
         ClearDraftReview();
+    }
+
+    private void ApproveRuntimeProfile()
+    {
+        var path=openedVault;
+        var target=build.Text.Trim();
+        if(path is null || target.Length==0) { Problem("Open a vault and probe a target build first."); return; }
+        Run("Reviewing runtime profile",()=>ManagedExercise.Review(path,target),review=>
+        {
+            draftResult.Text=$"Profile: {review.Plan.Profile} | Revision: {review.Plan.Revision}\r\n"+
+                string.Join("\r\n",review.Plan.Plugins.Select(p=>$"{p.Id} {p.Version} — {p.Assembly.Sha256}"))+
+                $"\r\nReview SHA-256: {review.ReviewSha256}";
+            if(!Confirm("Approve the listed DLLs for execution inside the next compatible Sandcastle launch? "+
+                "Only approve code you trust. Mods run with your Windows permissions. Close the game first.\r\n"+
+                draftResult.Text)) return;
+            // Run's previous invocation is busy until its display callback returns.
+            BeginInvoke(new Action(()=>Run("Publishing approved runtime profile",
+                ()=>RuntimeActivationPublisher.Publish(path,target,review.ReviewSha256),
+                result=>draftResult.Text="Profile approved for next compatible launch. Restart Sandcastle.\r\n"+result)));
+        });
+    }
+
+    private void DisableRuntimeProfile()
+    {
+        if(!Confirm("Disable the approved runtime profile for future launches? Close Sandcastle first. Mod archives and profiles are retained.")) return;
+        Run("Disabling runtime profile",RuntimeActivationPublisher.Disable,
+            result=>draftResult.Text="Runtime profile disabled.\r\n"+result);
     }
 
     private void ClearDraftReview()

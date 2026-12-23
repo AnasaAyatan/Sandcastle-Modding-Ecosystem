@@ -69,7 +69,7 @@ internal sealed partial class ManagerWindow : Form
         banner.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
         banner.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
         banner.Controls.Add(new Label { Text = "Sandcastle  /  Mod Manager", Dock = DockStyle.Fill, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 19F), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        banner.Controls.Add(new Label { Text = "Offline development mode  ·  Runtime disabled  ·  No installation authorization", Dock = DockStyle.Fill, ForeColor = Color.FromArgb(224, 211, 182), TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+        banner.Controls.Add(new Label { Text = "Standalone manager  ·  Review and approve trusted mods for next launch", Dock = DockStyle.Fill, ForeColor = Color.FromArgb(224, 211, 182), TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
         root.Controls.Add(banner, 0, 0);
         root.Controls.Add(tabs, 0, 1);
         root.Controls.Add(status, 0, 2);

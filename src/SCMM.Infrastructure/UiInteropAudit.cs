@@ -106,6 +106,9 @@ public static class UiInteropAudit
         return bridge;
     });
 
+    internal static bool IsReleaseRuntimeAdapter(string path) => ReadMetadata(path, "SCSE.BepInEx", reader =>
+        reader.TypeDefinitions.Any(h => TypeName(reader, reader.GetTypeDefinition(h)) == RuntimeActivation.BridgeType));
+
     internal static bool IsScenePreviewAdapter(string path) => ReadMetadata(path, "SCSE.BepInEx", reader =>
         reader.TypeDefinitions.Any(h => TypeName(reader, reader.GetTypeDefinition(h)) == ScenePreviewContract.BridgeType));
 

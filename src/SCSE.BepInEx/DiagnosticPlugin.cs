@@ -52,6 +52,9 @@ public sealed class DiagnosticPlugin : BasePlugin
                 OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
             {
                 UiPreviewLog.Sink = Log;
+#if SCSE_RELEASE_RUNTIME
+                RuntimeBridge.Arm(result.BuildId!, Log);
+#endif
 #if SCSE_MANAGED_PREVIEW
                 ManagedPreviewBridge.Arm(runId, result.BuildId!, hashes["SCSE.BepInEx.dll"], Log);
 #endif
@@ -72,7 +75,9 @@ public sealed class DiagnosticPlugin : BasePlugin
         {
             Log.LogWarning($"SCSE diagnostic failed ({e.GetType().Name}); runtime disabled.");
         }
-#if SCSE_MANAGED_PREVIEW
+#if SCSE_RELEASE_RUNTIME
+        Log.LogInfo("SCSE/SCMM runtime candidate: loads an explicitly approved profile only after matching preflight.");
+#elif SCSE_MANAGED_PREVIEW
         Log.LogInfo("SCSE/SCMM embedded original sample preview only; F2 is explicit. No external code or gameplay enabled.");
 #elif SCMM_UI_PREVIEW
         Log.LogInfo("SCSE/SCMM developer preview only: no gameplay hooks, mods or save writes activated.");

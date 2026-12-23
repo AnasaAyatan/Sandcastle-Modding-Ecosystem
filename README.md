@@ -1,5 +1,19 @@
 # Sandcastle Modding Ecosystem (SCSE + SCMM)
 
+## Unified runtime release candidate
+
+The first practical release combines the SCSE managed plugin SDK and SCMM's
+in-game library with a standalone archive/profile/settings manager. A newly
+approved immutable profile can run managed plugins across the game session,
+with scene observations, dependency-ordered startup and reverse cleanup.
+The compatibility gate fails closed on unknown game binaries. Building-piece
+APIs, asset injection, native hooks and Nexus integration are deferred beyond
+this first scoped candidate. See [combined release candidate](docs/RELEASE-CANDIDATE.md)
+for installation, recovery and current limitations. **Windows runtime verification
+is required before public release.** The legacy developer trials below remain
+available as diagnostics rather than prerequisites for new features.
+
+
 **Version 0.10.0 — Developer preview: offline manager, diagnostic loader and in-game draft workflows. Not a public installable game mod.**
 
 One independent project and one future mod distribution containing two coordinated components:

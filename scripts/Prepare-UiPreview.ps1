@@ -5,9 +5,11 @@ param(
     [Parameter(Mandatory=$true)][string]$PriorStage,
     [Parameter(Mandatory=$true)][string]$PriorTrial,
     [Parameter(Mandatory=$true)][string]$LoaderZip,
-    [switch]$ManagedPreview
+    [switch]$ManagedPreview,
+    [switch]$ReleaseRuntime
 )
 $ErrorActionPreference = 'Stop'
+if ($ManagedPreview -and $ReleaseRuntime) { throw 'Choose one adapter mode.' }
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'RuntimePreparation.Paths.ps1')
 function Invoke-Cli([string[]]$Command) {
@@ -43,7 +45,7 @@ try {
     if ($candidate.Build -ne 794 -or $candidate.Sha256 -notmatch '^[A-F0-9]{64}$') { throw 'Preview requires reviewed loader 794.' }
     $local = Join-Path $root 'local'
     Check-LocalParent $local
-    $prefix = if ($ManagedPreview) { 'managed-preview-preparation-' } else { 'ui-preview-preparation-' }
+    $prefix = if ($ReleaseRuntime) { 'runtime-candidate-preparation-' } elseif ($ManagedPreview) { 'managed-preview-preparation-' } else { 'ui-preview-preparation-' }
     $work = Join-Path $local ($prefix + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
     $zip = Join-Path $work 'reviewed-loader.zip'
@@ -57,11 +59,14 @@ try {
     if ($ManagedPreview) {
         & dotnet build examples/managed/SCSE.Example.Managed.csproj -c Release --no-incremental
         if ($LASTEXITCODE -ne 0) { throw 'Original sample build failed.' }
+    }
+    if ($ManagedPreview -or $ReleaseRuntime) {
         & dotnet build src/SCSE.ManagedHost/SCSE.ManagedHost.csproj -c Release -p:BuildLoaderClr=true --source https://api.nuget.org/v3/index.json
         if ($LASTEXITCODE -ne 0) { throw 'Managed host cannot compile against CLR 6.' }
     }
     $managedFlag = if ($ManagedPreview) { 'true' } else { 'false' }
-    & dotnet build src/SCSE.BepInEx/SCSE.BepInEx.csproj -c Release --no-incremental --source https://api.nuget.org/v3/index.json -o "$output" "-p:BepInExRoot=$refs" "-p:InteropRoot=$interop" "-p:EnableUiPreview=true" "-p:EnableManagedPreview=$managedFlag"
+    $runtimeFlag = if ($ReleaseRuntime) { 'true' } else { 'false' }
+    & dotnet build src/SCSE.BepInEx/SCSE.BepInEx.csproj -c Release --no-incremental --source https://api.nuget.org/v3/index.json -o "$output" "-p:BepInExRoot=$refs" "-p:InteropRoot=$interop" "-p:EnableUiPreview=true" "-p:EnableManagedPreview=$managedFlag" "-p:EnableReleaseRuntime=$runtimeFlag"
     if ($LASTEXITCODE -ne 0) { throw 'Actual Unity interop preview compilation failed.' }
     $stage = Join-Path $work 'stage'
     Invoke-Cli @('stage-diagnostics', $zip, $candidate.Sha256, $output, $stage)
@@ -73,6 +78,8 @@ try {
         $observedSample | ConvertTo-Json -Depth 4
         if ($observedSample.SampleSha256 -ne (Get-FileHash -LiteralPath $sample -Algorithm SHA256).Hash) { throw 'Embedded sample differs from locally built original.' }
         Invoke-Cli @('trial-rehearse-managed-preview', $stage)
+    } elseif ($ReleaseRuntime) {
+        Invoke-Cli @('trial-rehearse-runtime', $stage)
     } else {
         Invoke-Cli @('trial-rehearse-ui-preview', $stage)
     }
@@ -80,7 +87,8 @@ try {
     if (Get-Process Sandcastle -ErrorAction SilentlyContinue) { throw 'Close Sandcastle first.' }
     Invoke-Cli @('runtime-inventory-capture', $GameDirectory, $catalog, $stage, $inventory)
     Invoke-Cli @('runtime-inventory-compare', $GameDirectory, $catalog, $inventory)
-    if ($ManagedPreview) { Write-Host 'SCSE EMBEDDED SAMPLE PREVIEW PREPARED (NO INSTALL OR LAUNCH)' -ForegroundColor Green }
+    if ($ReleaseRuntime) { Write-Host 'SCSE/SCMM RUNTIME CANDIDATE PREPARED (NO INSTALL OR LAUNCH)' -ForegroundColor Green }
+    elseif ($ManagedPreview) { Write-Host 'SCSE EMBEDDED SAMPLE PREVIEW PREPARED (NO INSTALL OR LAUNCH)' -ForegroundColor Green }
     else { Write-Host 'SCMM UI PREVIEW PREPARED (NO INSTALL OR LAUNCH)' -ForegroundColor Green }
     Write-Host "Preparation: $work"
     Write-Host "Stage: $stage"

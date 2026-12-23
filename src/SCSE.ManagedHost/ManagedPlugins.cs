@@ -139,6 +139,69 @@ public static class ManagedPlugins
             throw new DllNotFoundException("Native libraries are unsupported by the managed exercise format.");
     }
 
+    /// <summary>Retains approved SDK plugins until Stop or owner-thread disposal.</summary>
+    public sealed class RuntimeSession : IDisposable
+    {
+        private readonly List<PluginContext> contexts;
+        private readonly PersistentLifecycle lifecycle;
+        private bool disposed;
+        internal RuntimeSession(PersistentLifecycle lifecycle, List<AssemblyLoadContext> contexts)
+        {
+            this.lifecycle = lifecycle;
+            this.contexts = contexts.Cast<PluginContext>().ToList();
+        }
+        public bool Running => !disposed && lifecycle.Running;
+        public int Count => Running ? lifecycle.Count : 0;
+        public void Observe(int handle, string name) => lifecycle.Observe(handle, name, SceneObservationOrigin.UnityGui);
+        public void Dispose()
+        {
+            if (disposed) return;
+            lifecycle.Dispose();
+            disposed = true;
+            foreach (var context in contexts) context.Unload();
+            contexts.Clear();
+        }
+    }
+
+    public static RuntimeSession Start(LoadPlan plan, IReadOnlyList<ManagedCode> code, Action<string,string,string> log)
+    {
+        if (!plan.IsValid || code.Count is < 1 or > MaxPlugins ||
+            !plan.Order.SequenceEqual(code.Select(p=>p.Id),StringComparer.Ordinal) ||
+            code.Any(c=>c.Bytes.Length is <= 0 or > MaxAssemblyBytes) ||
+            code.Sum(c=>(long)c.Bytes.Length)>32*1024*1024)
+            throw new InvalidDataException("Invalid managed runtime plan.");
+        var copies=code.Select(c=>c with { Bytes=(byte[])c.Bytes.Clone(),
+            Settings=c.Settings.ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal) }).ToArray();
+        foreach(var c in copies) _=Inspect(c.Bytes,c.EntryType);
+        var contexts=new List<AssemblyLoadContext>();
+        var plugins=new Dictionary<string,IModPlugin>(StringComparer.Ordinal);
+        var types=new List<Type>();
+        try
+        {
+            foreach(var c in copies)
+            {
+                var context=new PluginContext(); contexts.Add(context);
+                using var stream=new MemoryStream(c.Bytes,false);
+                var type=context.LoadFromStream(stream).GetType(c.EntryType,true,false)!;
+                if(!typeof(IModPlugin).IsAssignableFrom(type) || !type.IsPublic || type.IsAbstract ||
+                    type.ContainsGenericParameters || type.GetConstructor(Type.EmptyTypes) is null)
+                    throw new InvalidDataException("Invalid runtime entry type.");
+                types.Add(type);
+            }
+            for(int i=0;i<copies.Length;i++)
+                plugins.Add(copies[i].Id,(IModPlugin)(Activator.CreateInstance(types[i]) ??
+                    throw new InvalidDataException("Runtime plugin construction failed.")));
+            var lifecycle=PersistentLifecycle.Start(plan,plugins,copies.ToDictionary(c=>c.Id,c=>c.Settings,StringComparer.Ordinal),log);
+            return new RuntimeSession(lifecycle,contexts);
+        }
+        catch
+        {
+            plugins.Clear(); types.Clear();
+            foreach(var context in contexts) context.Unload();
+            throw;
+        }
+    }
+
     public static SimulationReport Exercise(LoadPlan plan, IReadOnlyList<ManagedCode> code,
         IReadOnlyList<SceneObservation>? sceneObservations = null)
     {

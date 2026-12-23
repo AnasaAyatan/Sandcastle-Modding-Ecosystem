@@ -21,7 +21,7 @@ public sealed record ManagedRunResult(ManagedRunReview Review, SimulationReport 
 {
     public bool RuntimeEnabled => false;
 }
-internal sealed record PreparedManagedExercise(ManagedRunReview Review, LoadPlan Plan, ManagedCode[] Code);
+internal sealed record PreparedManagedExercise(ManagedRunReview Review, LoadPlan Plan, ManagedCode[] Code, ModManifest[] Manifests);
 internal sealed record ManagedPackage(PackageInfo Package, ManagedAssemblyInfo Assembly, byte[] Bytes);
 
 internal static class ManagedPackageReader

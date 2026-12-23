@@ -161,5 +161,6 @@ UiInteropTests.Run(Test);
 ManagedExerciseTests.Run(Test);
 ManagedPreviewTests.Run(Test);
 SceneObservationTests.Run(Test);
+RuntimeActivationTests.Run(Test);
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

@@ -128,6 +128,14 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
         if (nav.Dismissed) return;
         var evt = Event.current;
         if (evt is null || evt.type != EventType.KeyUp || evt.rawType != EventType.KeyUp) return;
+#if SCSE_RELEASE_RUNTIME
+        if(evt.keyCode==KeyCode.F2 && nav.Visible)
+        {
+            evt.Use();
+            RuntimeBridge.Stop();
+            return;
+        }
+#endif
 #if SCSE_MANAGED_PREVIEW
         if (evt.keyCode == KeyCode.F1 && nav.Visible)
         {
@@ -228,6 +236,11 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
         }
     }
 
+#if SCSE_RELEASE_RUNTIME
+    public void OnApplicationQuit() => RuntimeBridge.Stop();
+    public void OnDestroy() => RuntimeBridge.Stop();
+#endif
+
     public void OnGUI()
     {
         if (failed) return;
@@ -236,6 +249,9 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
             var nav = state ??= new UiPreviewState();
             var scene = SceneManager.GetActiveScene();
             int handle = scene.handle;
+#if SCSE_RELEASE_RUNTIME
+            RuntimeBridge.Tick(handle, scene.name ?? string.Empty);
+#endif
             nav.ObserveScene(handle);
             if (loggedScene != handle)
             {
@@ -302,7 +318,9 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
                 // Keep the default label style; canvas scaling provides readable sizing
                 // without mutating the global GUI skin.
                 GUI.Label(new Rect(x + 20, y + 13, 500, 34), "Sandcastle Mod Manager");
-#if SCSE_MANAGED_PREVIEW
+#if SCSE_RELEASE_RUNTIME
+                GUI.Label(new Rect(x + 20, y + 38, 710, 23), RuntimeBridge.Status);
+#elif SCSE_MANAGED_PREVIEW
                 GUI.Label(new Rect(x + 20, y + 38, 710, 23), ScenePreviewBridge.Status ?? ManagedPreviewBridge.Status);
 #else
                 GUI.Label(new Rect(x + 20, y + 38, 710, 23), "Offline draft editor  |  Gameplay changes disabled");
@@ -365,6 +383,9 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
         catch (Exception e)
         {
             failed = true;
+#if SCSE_RELEASE_RUNTIME
+            RuntimeBridge.Stop();
+#endif
             UiPreviewLog.Sink?.LogWarning("scmm.ui-preview.failed: " + e.GetType().Name);
         }
     }
@@ -389,7 +410,11 @@ internal static class UiPreviewRenderer
                 "Reviewed loader: BepInEx " + DiagnosticContract.ObservedLoaderBuild,
                 "SCSE / SCMM: " + SdkInfo.ProductVersion + "   |   SDK API: " + SdkInfo.ApiVersion,
                 view is null ? "Published offline plan: unavailable" : (view.PlanValid ? "Published offline plan: valid (pending edits not included)" : "Published offline plan: blocked"),
+#if SCSE_RELEASE_RUNTIME
+                RuntimeBridge.Status
+#else
                 "Runtime hooks and mod installation: disabled"
+#endif
             };
             for (int i = 0; i < lines.Length; i++) GUI.Label(new Rect(x + 20, y + 152 + i * 22, w - 40, 22), lines[i]);
             if (view is not null)
@@ -425,8 +450,13 @@ internal static class UiPreviewRenderer
                 GUI.Label(new Rect(x + 20, row, 345, 25), (editor is not null && nav.FocusIndex == i ? "> " : "  ") + p.Id);
                 GUI.Label(new Rect(x + 380, row, 150, 25), p.Version);
                 bool selected = editor?.Selected(p.Hash) ?? p.Selected;
+#if SCSE_RELEASE_RUNTIME
+                GUI.Label(new Rect(x + 535, row, 180, 25), selected != p.Selected ?
+                    (selected ? "Draft: enable" : "Draft: disable") : RuntimeBridge.IsActive(p.Hash) ? "Running" : (selected ? "Selected (next launch)" : "Disabled"));
+#else
                 GUI.Label(new Rect(x + 535, row, 180, 25), selected != p.Selected ?
                     (selected ? "Draft: enable" : "Draft: disable") : (selected ? "Selected (offline)" : "Disabled"));
+#endif
             }
             return count;
         }

@@ -27,7 +27,10 @@
   <PropertyGroup Condition="'$(EnableManagedPreview)' == 'true'">
     <DefineConstants>$(DefineConstants);SCSE_MANAGED_PREVIEW</DefineConstants>
   </PropertyGroup>
-  <ItemGroup Condition="'$(EnableManagedPreview)' == 'true'">
+  <PropertyGroup Condition="'$(EnableReleaseRuntime)' == 'true'">
+    <DefineConstants>$(DefineConstants);SCSE_RELEASE_RUNTIME</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableManagedPreview)' == 'true' Or '$(EnableReleaseRuntime)' == 'true'">
     <!-- Link the tested CLR-only host and planner sources so the private trial
          retains exactly the three existing staged SCSE assemblies. -->
     <Compile Include="../SCSE.Core/DependencyPlanner.cs" Link="ManagedPreview/DependencyPlanner.cs" />
@@ -35,10 +38,17 @@
     <Compile Include="../SCSE.Core/ModManifest.cs" Link="ManagedPreview/ModManifest.cs" />
     <Compile Include="../SCSE.Core/LifecycleSimulator.cs" Link="ManagedPreview/LifecycleSimulator.cs" />
     <Compile Include="../SCSE.Core/SceneObservationDispatcher.cs" Link="ManagedPreview/SceneObservationDispatcher.cs" />
+    <Compile Include="../SCSE.Core/PersistentLifecycle.cs" Link="ManagedPreview/PersistentLifecycle.cs" />
     <Compile Include="../SCSE.ManagedHost/ManagedPlugins.cs" Link="ManagedPreview/ManagedPlugins.cs" />
     <Compile Include="../SCSE.ManagedHost/EmbeddedSampleExercise.cs" Link="ManagedPreview/EmbeddedSampleExercise.cs" />
-    <EmbeddedResource Include="../../examples/managed/bin/$(Configuration)/netstandard2.1/SCSE.Example.Managed.dll" LogicalName="SCSE.OriginalManagedSample.dll" />
+    <EmbeddedResource Condition="'$(EnableManagedPreview)' == 'true'" Include="../../examples/managed/bin/$(Configuration)/netstandard2.1/SCSE.Example.Managed.dll" LogicalName="SCSE.OriginalManagedSample.dll" />
   </ItemGroup>
+  <ItemGroup Condition="'$(EnableReleaseRuntime)' == 'true'">
+    <Compile Include="../SCMM.Infrastructure/RuntimeActivation.cs" Link="RuntimeActivation.cs" />
+  </ItemGroup>
+  <Target Name="RequireReleaseRuntime" BeforeTargets="PrepareForBuild" Condition="'$(EnableReleaseRuntime)' == 'true'">
+    <Error Condition="'$(EnableUiPreview)' != 'true' Or '$(EnableManagedPreview)' == 'true'" Text="Runtime candidate requires UI preview without embedded sample mode." />
+  </Target>
   <Target Name="RequireEmbeddedManagedPreview" BeforeTargets="PrepareForBuild" Condition="'$(EnableManagedPreview)' == 'true'">
     <Error Condition="'$(EnableUiPreview)' != 'true'" Text="Managed sample preview requires the explicit UI preview." />
     <Error Condition="!Exists('$(MSBuildProjectDirectory)/../../examples/managed/bin/$(Configuration)/netstandard2.1/SCSE.Example.Managed.dll')" Text="Build the original sample project first; no external mod assembly can be supplied." />

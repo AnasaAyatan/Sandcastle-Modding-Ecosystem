@@ -69,7 +69,7 @@ public static class RuntimeLoaderTrial
     }
 
     public static string Install(string game, string catalog, string stage, string inventory,
-        string saveSource, string snapshot, string session, bool includeDiagnostic = false, bool uiPreview = false, bool managedPreview = false)
+        string saveSource, string snapshot, string session, bool includeDiagnostic = false, bool uiPreview = false, bool managedPreview = false, bool releaseRuntime = false)
     {
         Closed();
         game = Full(game); stage = Full(stage); catalog = Full(catalog); inventory = Full(inventory); session = Full(session);
@@ -77,13 +77,13 @@ public static class RuntimeLoaderTrial
         if (DiagnosticStage.Exists(session) || DiagnosticStage.IsWithin(session, stage))
             throw new InvalidDataException("Trial requires a new private session directory outside the stage.");
         var candidate = ObservedStage(stage);
-        CheckAdapterMode(stage, includeDiagnostic, uiPreview, managedPreview);
+        CheckAdapterMode(stage, includeDiagnostic, uiPreview, managedPreview, releaseRuntime);
         var roots = Roots(candidate);
         VerifyRoots(roots);
         if (!DiagnosticStage.Plan(stage, game).NoCollisions || !RuntimeInventory.Compare(game, catalog, inventory).Unchanged)
             throw new InvalidDataException("Installation differs from prepared baseline or has loader collisions.");
         SaveProtection.VerifyCurrent(saveSource, snapshot);
-        var journal = new LoaderTrialJournal(managedPreview ? 4 : uiPreview ? 3 : includeDiagnostic ? 2 : 1, game, stage, catalog, inventory,
+        var journal = new LoaderTrialJournal(releaseRuntime ? 5 : managedPreview ? 4 : uiPreview ? 3 : includeDiagnostic ? 2 : 1, game, stage, catalog, inventory,
             Digest(Path.Combine(stage, "deployment.json")), Digest(inventory), Digest(catalog), roots);
         Directory.CreateDirectory(session);
         DiagnosticStage.CheckAncestors(session);
@@ -109,10 +109,10 @@ public static class RuntimeLoaderTrial
     }
 
     // Genuine-loader integration check in a new synthetic target, never an existing game.
-    public static int Rehearse(string stage, bool includeDiagnostic = false, bool uiPreview = false, bool managedPreview = false)
+    public static int Rehearse(string stage, bool includeDiagnostic = false, bool uiPreview = false, bool managedPreview = false, bool releaseRuntime = false)
     {
         var candidate = ObservedStage(stage);
-        CheckAdapterMode(stage, includeDiagnostic, uiPreview, managedPreview);
+        CheckAdapterMode(stage, includeDiagnostic, uiPreview, managedPreview, releaseRuntime);
         var root = Path.Combine(Path.GetTempPath(), "scmm-trial-rehearsal-" + Guid.NewGuid().ToString("N"));
         if (DiagnosticStage.Exists(root)) throw new InvalidDataException("Trial rehearsal collision.");
         Directory.CreateDirectory(root);
@@ -144,14 +144,15 @@ public static class RuntimeLoaderTrial
         finally { Directory.Delete(root, true); }
     }
 
-    internal static void CheckAdapterMode(string stage, bool includeDiagnostic, bool uiPreview, bool managedPreview = false)
+    internal static void CheckAdapterMode(string stage, bool includeDiagnostic, bool uiPreview, bool managedPreview = false, bool releaseRuntime = false)
     {
-        if ((uiPreview && !includeDiagnostic) || (managedPreview && !uiPreview))
+        if ((uiPreview && !includeDiagnostic) || (managedPreview && !uiPreview) || (releaseRuntime && (!uiPreview || managedPreview)))
             throw new InvalidDataException("Preview mode requires the matching adapter payload.");
         if (!includeDiagnostic) return;
         var path = DiagnosticStage.Combine(stage, "diagnostic/BepInEx/plugins/SCSE/SCSE.BepInEx.dll");
         if (UiInteropAudit.IsPreviewAdapter(path) != uiPreview ||
-            UiInteropAudit.IsManagedPreviewAdapter(path) != managedPreview)
+            UiInteropAudit.IsManagedPreviewAdapter(path) != managedPreview ||
+            UiInteropAudit.IsReleaseRuntimeAdapter(path) != releaseRuntime)
             throw new InvalidDataException("Staged adapter mode does not match the explicitly requested trial.");
         if (managedPreview) _ = ManagedPreviewEvidence.ReadEmbeddedSample(path);
     }
@@ -220,7 +221,7 @@ public static class RuntimeLoaderTrial
 
     private static void ValidateJournal(LoaderTrialJournal journal, string session)
     {
-        if (journal.SchemaVersion is not (1 or 2 or 3 or 4) || journal.Game != Full(journal.Game) || journal.Stage != Full(journal.Stage) ||
+        if (journal.SchemaVersion is not (1 or 2 or 3 or 4 or 5) || journal.Game != Full(journal.Game) || journal.Stage != Full(journal.Stage) ||
             journal.Catalog != Full(journal.Catalog) || journal.Inventory != Full(journal.Inventory))
             throw new InvalidDataException("Invalid trial journal.");
         CheckSession(session, journal.Game);

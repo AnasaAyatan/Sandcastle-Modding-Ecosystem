@@ -3,11 +3,12 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][ValidateSet('Start','Finish')][string]$Action,
-    [Parameter(Mandatory=$true)][ValidatePattern('^(ui|managed)-preview-trial-[0-9]{3,6}$')][string]$SessionName,
+    [Parameter(Mandatory=$true)][ValidatePattern('^(?:(?:ui|managed)-preview|runtime)-trial-[0-9]{3,6}$')][string]$SessionName,
     [Parameter(Mandatory=$true)][string]$Preparation,
     [Parameter(Mandatory=$true)][string]$Vault,
     [string]$BaselineSnapshot,
     [switch]$ManagedPreview,
+    [switch]$ReleaseRuntime,
     [string]$GameDirectory = 'C:\Program Files (x86)\Steam\steamapps\common\Sandcastle',
     [string]$SaveDirectory = "$env:USERPROFILE\AppData\LocalLow\BubblebirdStudio\Sandcastle",
     [string]$BackupParent = "$env:USERPROFILE\Documents\Sandcastle-Save-Backups"
@@ -41,6 +42,8 @@ function Compare-Saves([string]$Before, [string]$After) {
     Write-Host 'NON-LOG SAVE DATA VERIFIED' -ForegroundColor Green
 }
 Assert-Closed
+if ([bool]$ReleaseRuntime -ne $SessionName.StartsWith('runtime-trial-', [StringComparison]::Ordinal)) { throw 'The session name and ReleaseRuntime mode must match.' }
+if ($ReleaseRuntime -and $ManagedPreview) { throw 'Choose one adapter mode.' }
 if ([bool]$ManagedPreview -ne $SessionName.StartsWith('managed-preview-trial-', [StringComparison]::Ordinal)) {
     throw 'The session name and ManagedPreview mode must match.'
 }
@@ -68,7 +71,10 @@ try {
         Invoke-Cli runtime-inventory-compare "$GameDirectory" "$catalog" "$inventory"
         Invoke-Cli inspect-stage "$stage"
         Invoke-Cli save-verify "$BaselineSnapshot"
-        if ($ManagedPreview) {
+        if ($ReleaseRuntime) {
+            Invoke-Cli managed-inspect-activation "$Vault" "$build"
+            $answer = Read-Host 'Steam Cloud disabled, no update, approved trusted profile only, title-screen runtime trial? Type CONFIRM'
+        } elseif ($ManagedPreview) {
             Invoke-Cli inspect-managed-preview "$stage"
             $answer = Read-Host 'Steam Cloud disabled, no update, original embedded F2 lifecycle / F1 scene observation trial at title screen approved? Type CONFIRM'
         } else {
@@ -78,9 +84,12 @@ try {
         Assert-Closed
         Invoke-Cli save-backup "$SaveDirectory" "$snapshot"
         Compare-Saves "$BaselineSnapshot" "$snapshot"
-        Invoke-Cli vault-export-ui-view "$Vault" "$build"
+        if (!$ReleaseRuntime) { Invoke-Cli vault-export-ui-view "$Vault" "$build" }
         Assert-Closed
-        if ($ManagedPreview) {
+        if ($ReleaseRuntime) {
+            Invoke-Cli trial-install-runtime "$GameDirectory" "$catalog" "$stage" "$inventory" "$SaveDirectory" "$snapshot" "$session" --confirm-reviewed-runtime
+            Write-Host 'The approved profile starts automatically on the title scene; F9 opens SCMM, F2 stops the session.'
+        } elseif ($ManagedPreview) {
             Invoke-Cli trial-install-managed-preview "$GameDirectory" "$catalog" "$stage" "$inventory" "$SaveDirectory" "$snapshot" "$session" --confirm-embedded-samples-only
             Write-Host 'Open with F9. Press F2 once for lifecycle, and F1 once for scene observation if advertised in the panel.'
         } else {
@@ -104,7 +113,15 @@ try {
             if ($mode.ScenePreviewAvailable) { Invoke-Cli verify-scene-preview-evidence "$stage" "$GameDirectory" "$catalog" "$log" }
         }
         if ((Get-Item -LiteralPath $log).Length -gt 16777216) { throw 'Log exceeds the trial review limit.' }
-        Get-Content -LiteralPath $log | Select-String 'scmm.ui-preview|scse.managed-preview|scse.scene-observation|Chainloader startup complete|Error|Fatal'
+        Get-Content -LiteralPath $log | Select-String 'scmm.ui-preview|scse.runtime|scse.managed-preview|scse.scene-observation|Chainloader startup complete|Error|Fatal'
+        if ($ReleaseRuntime) {
+            $lines = @(Get-Content -LiteralPath $log)
+            if (!($lines -match 'scse\.runtime\.started:') -or !($lines -match 'scse\.runtime\.stopped') -or
+                ($lines -match 'scse\.runtime\.(blocked-or-failed|mod: .*stop-error)')) {
+                throw 'Runtime start/stop evidence incomplete or failure reported. Installation has already been recovered.'
+            }
+            Write-Host 'RUNTIME START/STOP OBSERVED — review listed mod callbacks.' -ForegroundColor Green
+        }
         $ids = @(Get-Content -LiteralPath $log | ForEach-Object {
             if ($_ -cmatch 'scmm\.ui-preview\.draft-staged: ([a-f0-9]{32})') { $Matches[1] }
         } | Select-Object -Unique)
