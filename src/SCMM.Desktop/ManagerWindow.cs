@@ -49,9 +49,10 @@ internal sealed partial class ManagerWindow : Form
     private string? openedVault;
     private bool busy;
 
-    internal ManagerWindow(IManagerDialogs? dialogs = null)
+    internal ManagerWindow(IManagerDialogs? dialogs = null, UiDraftInbox? inbox = null)
     {
         this.dialogs = dialogs ?? new NativeManagerDialogs();
+        this.inbox = inbox ?? UiDraftInbox.ForCurrentUser();
         Text = $"Sandcastle Modding Ecosystem — SCMM {SdkInfo.ProductVersion}";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -82,7 +83,8 @@ internal sealed partial class ManagerWindow : Form
         BuildSettingsPage();
         BuildSaveProtectionPage();
         BuildRuntimeDiagnosticsPage();
-        build.TextChanged += (_, _) => planResult.Text = "Target build changed. Check the load plan again.";
+        BuildDraftInboxPage();
+        build.TextChanged += (_, _) => { planResult.Text = "Target build changed. Check the load plan again."; ClearDraftReview(); };
         gamePath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
         catalogPath.TextChanged += (_, _) => { probeResult.Clear(); build.Clear(); };
         labPath.TextChanged += (_, _) => labResult.Clear();
@@ -90,7 +92,7 @@ internal sealed partial class ManagerWindow : Form
     }
 
     internal bool VerifyInitialState() =>
-        tabs.TabPages.Count == 7 && openedVault is null && grid.Rows.Count == 0 &&
+        tabs.TabPages.Count == 8 && openedVault is null && grid.Rows.Count == 0 &&
         build.Text.Length == 0 && labPath.Text.Length == 0 && File.Exists(catalogPath.Text);
 
     private static TextBox Field(bool readOnly = false) =>
@@ -574,6 +576,7 @@ internal sealed partial class ManagerWindow : Form
 
     private void DisplayVault(VaultSnapshot view)
     {
+        ClearDraftReview();
         displayedRevision = view.Inventory.Revision;
         DisplayProfiles(view.Inventory);
         DisplaySettingsPackages(view.Inventory);

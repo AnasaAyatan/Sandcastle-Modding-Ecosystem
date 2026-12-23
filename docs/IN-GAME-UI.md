@@ -262,3 +262,48 @@ dotnet run --project src/SCMM.Cli -c Release --no-build -- vault-export-ui-view 
 A different published vault requires a new draft, and apply invalidates
 other drafts from the previous revision. No background worker automatically
 applies drafts. Avoid sharing the AppData view/draft directory publicly.
+
+## Integrated offline review and consolidated trial workflow
+
+The Windows desktop manager now has an **In-game drafts** page. Open the
+same offline vault used in the preview and set the planning build on Mod
+library. Publish game view while the game is closed, or use the start
+command below. After staging a proposal in the game and closing it, select
+Refresh inbox, choose an ID, and Review draft. The complete digest, source
+revision, proposed profile, selected archive hashes, load order, and
+validation findings are displayed. Apply reviewed draft requires explicit
+confirmation, a closed game, unchanged draft bytes, and an unchanged valid
+source view. Applying one proposal makes siblings from that revision stale.
+The Mod library and Profiles panels refresh after apply; Publish game view
+is a separate action. Existing offline rollback remains available. Proposals
+are not deleted, auto-applied, or treated as trusted code.
+
+The CLI uses the same inbox:
+`vault-list-ui-drafts`, `vault-review-ui-draft`, and
+`vault-apply-ui-draft`. The inbox uses the recognized user AppData folder,
+lists at most 1000 exact proposal IDs without parsing them, and rechecks a
+selected file on review and apply. Old or malformed proposals can remain in
+the inbox without automatically mutating the vault. Review/apply never
+writes to Steam or saves.
+
+For developer trials, replace repeated manual installation/recovery blocks
+with `scripts/Invoke-UiTrial.ps1`. Build and verify development first.
+Supply the exact prepared stage parent (not the stage itself), demo vault,
+and previous verified save snapshot. The session name must be new for Start.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Invoke-UiTrial.ps1 -Action Start -SessionName ui-preview-trial-009 -Preparation "$prep" -Vault "$vault" -BaselineSnapshot "$previous"
+# Launch manually through Steam, test F6/F7/F8/F9 and F3/F4/F5/F10/F11 at the title menu, then close normally.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Invoke-UiTrial.ps1 -Action Finish -SessionName ui-preview-trial-009 -Preparation "$prep" -Vault "$vault"
+```
+
+Start verifies the prepared inventory, stage and previous backup, confirms
+a fresh backup and non-log byte equality, and requires explicit approval
+before temporary additive installation. Finish quarantines the trial,
+verifies original installation and non-log save bytes, checks diagnostic
+evidence and prints review results for logged proposal IDs. It does not
+apply a proposal or restore a save. If the script is interrupted, close
+the game and invoke `trial-recover` on the exact existing session with the
+CLI; never manually overwrite game files. Never launch if Start failed.
+Steam Cloud/update state must be checked by the developer.
+Actual game trial and Windows verification still required for this milestone.

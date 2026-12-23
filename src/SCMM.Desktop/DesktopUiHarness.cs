@@ -51,7 +51,7 @@ internal static class DesktopUiHarness
         bool finished = false;
         try
         {
-            using var window = new ManagerWindow(dialogs);
+            using var window = new ManagerWindow(dialogs, new UiDraftInbox(Path.Combine(root, "draft-inbox")));
             window.Shown += async (_, _) =>
             {
                 try
@@ -85,7 +85,7 @@ internal static class DesktopUiHarness
 // Windows message loop is running. Only dialogs are scripted; no backend service is mocked.
 internal sealed partial class ManagerWindow
 {
-    internal const int ExpectedUiChecks = 54;
+    internal const int ExpectedUiChecks = 62;
     private const string TestSettings = """
         {"schemaVersion":1,"settings":[
         {"key":"enabled","label":"Enabled","kind":"boolean","default":"true"},
@@ -453,6 +453,40 @@ internal sealed partial class ManagerWindow
         Check("diagnostic UI refuses repeated records", script.Errors.Count == 1 &&
             diagnosticResult.Text.Contains("invalid") && script.Consumed);
         script.Errors.Clear();
+
+        // Real draft handlers against a synthetic inbox; never touches user AppData.
+        await ClickButton(7, "Publish game view");
+        string inboxPath = Path.Combine(root, "draft-inbox");
+        Check("publish button writes schema 2 view only to isolated inbox", Completed() &&
+            UiLibraryViewReader.Read(inboxPath, TestBuild).SchemaVersion == 2);
+        var sourceView = UiLibraryViewReader.Read(inboxPath, TestBuild);
+        var editor = new UiLibraryEditor(sourceView);
+        editor.ChooseProfile(Array.FindIndex(sourceView.Profiles, p => p.Name == "vanilla"));
+        var draft = UiLibraryDraftStore.Publish(inboxPath, editor.Draft(), TestBuild);
+        var second = UiLibraryDraftStore.Publish(inboxPath, editor.Draft(), TestBuild);
+        await ClickButton(7, "Refresh inbox");
+        Check("refresh inbox lists both immutable proposals", Completed() && draftPicker.Items.Count == 2);
+        draftPicker.SelectedItem = draft.Id;
+        await ClickButton(7, "Review draft");
+        Check("review button displays exact digest and enables explicit apply", Completed() &&
+            draftResult.Text.Contains(draft.Sha256) && applyDraftButton?.Enabled == true);
+        long sourceRevision = PackageVault.Open(vault).Inventory().Revision;
+        script.Answers.Enqueue(false); await ClickButton(7, "Apply reviewed draft…");
+        Check("cancel proposal application preserves revision", PackageVault.Open(vault).Inventory().Revision == sourceRevision);
+        script.Answers.Enqueue(true); await ClickButton(7, "Apply reviewed draft…");
+        Check("apply proposal switches profile atomically", Completed() &&
+            PackageVault.Open(vault).Inventory().ActiveProfile == "vanilla" &&
+            PackageVault.Open(vault).Inventory().Revision == sourceRevision + 1);
+        draftPicker.SelectedItem = second.Id; await ClickButton(7, "Review draft");
+        Check("stale sibling proposal cannot be reviewed or applied", script.Errors.Count == 1 && applyDraftButton?.Enabled == false);
+        script.Errors.Clear();
+        await ClickButton(7, "Publish game view");
+        Check("republish exposes new revision and active profile", Completed() &&
+            UiLibraryViewReader.Read(inboxPath, TestBuild).ActiveProfile == "vanilla");
+        script.Answers.Enqueue(true); await ClickButton(1, "Rollback vault");
+        Check("offline rollback restores previous profile and leaves draft files", Completed() &&
+            PackageVault.Open(vault).Inventory().ActiveProfile == "default" &&
+            inbox.List().Length == 2 && script.Consumed && script.Errors.Count == 0);
     }
 
     private static void WriteEntry(ZipArchive archive, string name, string text)

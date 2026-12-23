@@ -89,25 +89,26 @@ try
         }
         case ["vault-export-ui-view", var root, var build]:
         {
-            Console.WriteLine(JsonSerializer.Serialize(new { Path = UiLibraryExporter.Export(root, build),
+            Console.WriteLine(JsonSerializer.Serialize(new { Path = UiDraftInbox.ForCurrentUser().Publish(root, build),
                 RuntimeEnabled = false, Mode = "read-only-view" }, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["vault-list-ui-drafts"]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { Ids = UiDraftInbox.ForCurrentUser().List(), RuntimeEnabled = false },
+                new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
         case ["vault-review-ui-draft", var root, var build, var id]:
         {
-            var file = UiLibraryDraftStore.ReadUserDraft(id);
-            var review = PackageVault.Open(root).ReviewUiDraft(file.Draft, build);
-            Console.WriteLine(JsonSerializer.Serialize(new { file.Id, file.Sha256, Review = review }, new JsonSerializerOptions { WriteIndented = true }));
-            return review.PlanValid ? 0 : 2;
+            var review = UiDraftInbox.ForCurrentUser().Review(root, build, id);
+            Console.WriteLine(JsonSerializer.Serialize(review, new JsonSerializerOptions { WriteIndented = true }));
+            return review.Review.PlanValid ? 0 : 2;
         }
         case ["vault-apply-ui-draft", var root, var build, var id, var digest, "--confirm-offline"]:
         {
-            if (System.Diagnostics.Process.GetProcessesByName("Sandcastle").Length != 0)
-                throw new InvalidDataException("Close Sandcastle before applying an offline draft.");
-            var file = UiLibraryDraftStore.ReadUserDraft(id);
-            if (digest != file.Sha256) throw new InvalidDataException("Draft digest changed or not reviewed.");
-            var review = PackageVault.Open(root).ReviewUiDraft(file.Draft, build, apply: true);
-            Console.WriteLine(JsonSerializer.Serialize(new { file.Id, file.Sha256, Review = review }, new JsonSerializerOptions { WriteIndented = true }));
+            var review = UiDraftInbox.ForCurrentUser().Apply(root, build, id, digest);
+            Console.WriteLine(JsonSerializer.Serialize(review, new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
         case ["vault-list", var root]:
@@ -410,6 +411,7 @@ try
             Console.WriteLine("vault-install <vault-directory> <zip> <sha256>");
             Console.WriteLine("vault-list <vault-directory>");
             Console.WriteLine("vault-export-ui-view <vault-directory> <steam-build-id>");
+            Console.WriteLine("vault-list-ui-drafts");
             Console.WriteLine("vault-review-ui-draft <vault-directory> <steam-build-id> <draft-id>");
             Console.WriteLine("vault-apply-ui-draft <vault-directory> <steam-build-id> <draft-id> <reviewed-sha256> --confirm-offline");
             Console.WriteLine("vault-enable|vault-disable <vault-directory> <sha256> <steam-build-id>");

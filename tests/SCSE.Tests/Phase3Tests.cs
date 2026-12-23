@@ -476,6 +476,53 @@ internal static class Phase3Tests
             Reject(() => v.CaptureSavePlan("99999999")); Reject(() => v.CaptureSavePlan("invalid"));
             v.DisableAll(); Reject(() => v.CaptureSavePlan("invalid"));
         }));
+        test("draft inbox is empty without creating a folder and rejects unknown markers", () => Fixture(dir =>
+        {
+            var path = Path.Combine(dir, "inbox");
+            var inbox = new UiDraftInbox(path);
+            Check(inbox.List().Length == 0 && !Directory.Exists(path));
+            Directory.CreateDirectory(path);
+            File.WriteAllText(Path.Combine(path, UiLibraryViewReader.MarkerName), "unrecognized");
+            Reject(() => inbox.List());
+        }));
+        test("draft inbox lists only canonical IDs without parsing malformed proposals", () => Fixture(dir =>
+        {
+            var v = NewVault(dir);
+            var path = Path.Combine(dir, "inbox");
+            UiLibraryExporter.Publish(path, v.UiView(Build));
+            string id = new string('a', 32);
+            File.WriteAllText(Path.Combine(path, "ui-draft-" + id + ".json"), "{}");
+            File.WriteAllText(Path.Combine(path, "ui-draft-invalid.json"), "{}");
+            File.WriteAllText(Path.Combine(path, ".ui-draft-" + new string('b', 32) + ".tmp"), "{}");
+            Check(new UiDraftInbox(path).List().SequenceEqual(new[] { id }));
+            Reject(() => new UiDraftInbox(path).Review(Path.Combine(dir, "vault"), Build, id));
+        }));
+        test("draft inbox review binds digest and apply rejects altered bytes or stale siblings", () => Fixture(dir =>
+        {
+            var v = NewVault(dir);
+            v.CreateProfile("vanilla", false);
+            string vault = Path.Combine(dir, "vault");
+            string path = Path.Combine(dir, "inbox");
+            var inbox = new UiDraftInbox(path);
+            var view = v.UiView(Build);
+            UiLibraryExporter.Publish(path, view);
+            var editor = new UiLibraryEditor(view);
+            editor.ChooseProfile(Array.FindIndex(view.Profiles, p => p.Name == "vanilla"));
+            var first = UiLibraryDraftStore.Publish(path, editor.Draft(), Build);
+            var sibling = UiLibraryDraftStore.Publish(path, editor.Draft(), Build);
+            var review = inbox.Review(vault, Build, first.Id);
+            long revision = v.Inventory().Revision;
+            Check(review.Sha256 == first.Sha256 && review.Review.PlanValid && !review.Review.Applied);
+            Reject(() => inbox.Apply(vault, Build, first.Id, new string('0', 64)));
+            File.AppendAllText(Path.Combine(path, "ui-draft-" + first.Id + ".json"), " ");
+            Reject(() => inbox.Apply(vault, Build, first.Id, review.Sha256));
+            Check(v.Inventory().Revision == revision);
+            var second = inbox.Review(vault, Build, sibling.Id);
+            Check(inbox.Apply(vault, Build, sibling.Id, second.Sha256).Review.Applied);
+            Check(v.Inventory().Revision == revision + 1 && v.Inventory().ActiveProfile == "vanilla");
+            Reject(() => inbox.Review(vault, Build, first.Id));
+            Check(inbox.List().Length == 2);
+        }));
         test("rollback without previous state rejected", () => Fixture(dir =>
         {
             var v = NewVault(dir); Reject(() => v.Rollback(Build)); Check(v.Inventory().Revision == 0);

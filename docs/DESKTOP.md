@@ -14,7 +14,7 @@ dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build 
 dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build
 ```
 
-Self-test constructs the window without displaying it and checks the seven
+Self-test constructs the window without displaying it and checks the eight
 tabs, bundled baseline and initial empty state. It does not test appearance,
 interactive events or screen scaling. Phase 6.1 additionally supplies a
 scripted WinForms event suite. Run:
@@ -23,7 +23,7 @@ scripted WinForms event suite. Run:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-Desktop.ps1
 ```
 
-This starts the actual window and drives 54 checks in the WinForms message
+This starts the actual window and drives 62 checks in the WinForms message
 loop with programmatic button clicks, using scripted answers in place of native
 dialogs and real backend services. It creates only a fresh GUID-named
 temporary workspace with a fictional Steam installation, an original fixture
@@ -134,3 +134,14 @@ live save overwrite or in-game UI in this preview. The package vault stores name
 Desktop UI usability, accessibility and scaling require manual review.
 The original SDK and eventual mod remain one unified version and distribution;
 no release is being published at this milestone.
+
+## In-game draft inbox
+
+The eighth tab, **In-game drafts**, can publish the current offline vault
+view, enumerate staged proposal IDs, review a specific proposal's exact
+digest and dependency validation, and explicitly apply an approved draft
+only while Sandcastle is closed. A stale source revision, invalid plan,
+or changed draft digest blocks application. Applying refreshes the offline
+inventory; publish again before another game preview. Keep proposals private
+and use the existing vault rollback if needed. The synthetic UI harness
+exercises this end-to-end using its own isolated inbox rather than AppData.
