@@ -6,23 +6,40 @@ namespace Sandcastle.Mods.Example.Managed;
 public sealed class CorePlugin : IModPlugin
 {
     private IModContext? context;
+    private IDisposable? sceneSubscription;
     public void Initialize(IModContext value)
     {
         context = value;
+        if (value is IModSceneContext scene)
+            sceneSubscription = scene.SubscribeSceneObserved(o => value.Log(ModLogLevel.Information, "Core observed scene: " + o.SceneName));
         if (value is IModConfigurationContext configuration &&
             configuration.TryGetSetting("greeting", out var greeting))
             value.Log(ModLogLevel.Information, "Configured greeting: " + greeting);
     }
     public void Start() => context?.Log(ModLogLevel.Information, "Managed core started.");
-    public void Stop() => context?.Log(ModLogLevel.Information, "Managed core stopped.");
+    public void Stop()
+    {
+        sceneSubscription?.Dispose();
+        context?.Log(ModLogLevel.Information, "Managed core stopped.");
+    }
 }
 
 public sealed class ExtensionPlugin : IModPlugin
 {
     private IModContext? context;
-    public void Initialize(IModContext value) => context = value;
+    private IDisposable? sceneSubscription;
+    public void Initialize(IModContext value)
+    {
+        context = value;
+        if (value is IModSceneContext scene)
+            sceneSubscription = scene.SubscribeSceneObserved(o => value.Log(ModLogLevel.Information, "Extension observed scene: " + o.SceneName));
+    }
     public void Start() => context?.Log(ModLogLevel.Information, "Managed extension started.");
-    public void Stop() => context?.Log(ModLogLevel.Information, "Managed extension stopped.");
+    public void Stop()
+    {
+        sceneSubscription?.Dispose();
+        context?.Log(ModLogLevel.Information, "Managed extension stopped.");
+    }
 }
 
 // Regression fixtures; not distributed as active example packages.

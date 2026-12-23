@@ -34,6 +34,7 @@
     <Compile Include="../SCSE.Core/StableVersions.cs" Link="ManagedPreview/StableVersions.cs" />
     <Compile Include="../SCSE.Core/ModManifest.cs" Link="ManagedPreview/ModManifest.cs" />
     <Compile Include="../SCSE.Core/LifecycleSimulator.cs" Link="ManagedPreview/LifecycleSimulator.cs" />
+    <Compile Include="../SCSE.Core/SceneObservationDispatcher.cs" Link="ManagedPreview/SceneObservationDispatcher.cs" />
     <Compile Include="../SCSE.ManagedHost/ManagedPlugins.cs" Link="ManagedPreview/ManagedPlugins.cs" />
     <Compile Include="../SCSE.ManagedHost/EmbeddedSampleExercise.cs" Link="ManagedPreview/EmbeddedSampleExercise.cs" />
     <EmbeddedResource Include="../../examples/managed/bin/$(Configuration)/netstandard2.1/SCSE.Example.Managed.dll" LogicalName="SCSE.OriginalManagedSample.dll" />

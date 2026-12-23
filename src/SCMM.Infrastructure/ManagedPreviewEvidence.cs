@@ -10,6 +10,7 @@ public sealed record ManagedSampleObservation(string SampleSha256, string Adapte
 {
     public bool RuntimeEnabled => false;
     public bool InstallAuthorized => false;
+    public bool ScenePreviewAvailable { get; init; }
 }
 public sealed record ManagedPreviewReport(string Status, bool EvidenceMatched, string RunId, string? BuildId,
     string RuntimeVersion, string SampleSha256, string[] Issues)
@@ -71,7 +72,8 @@ public static class ManagedPreviewEvidence
         var sample = ReadEmbeddedSample(adapter);
         string adapterHash = candidate.Files.Single(f => f.Phase == "diagnostic" && f.Path == "BepInEx/plugins/SCSE/SCSE.BepInEx.dll").Sha256;
         return new(sample.Sha256, adapterHash, sample.Name,
-            new[] { ManagedPreviewContract.CoreEntry, ManagedPreviewContract.ExtensionEntry });
+            new[] { ManagedPreviewContract.CoreEntry, ManagedPreviewContract.ExtensionEntry })
+            { ScenePreviewAvailable = UiInteropAudit.IsScenePreviewAdapter(adapter) };
     }
 
     public static ManagedPreviewReport Verify(string stage, string game, string catalogPath, string logPath)

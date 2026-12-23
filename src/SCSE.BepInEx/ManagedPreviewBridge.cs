@@ -21,7 +21,8 @@ internal static class ManagedPreviewBridge
         if (build != ManagedPreviewContract.Build || Environment.Version.Major != 6) return;
         runId = diagnosticRunId;
         adapterSha256 = adapterHash;
-        Status = "F2: Run original SCSE sample once";
+        Status = "F1: Scene observation | F2: Lifecycle sample";
+        ScenePreviewBridge.Arm(diagnosticRunId, adapterHash);
         log.LogInfo("scse.managed-preview.armed");
     }
 
@@ -32,23 +33,10 @@ internal static class ManagedPreviewBridge
         string sampleHash = "";
         try
         {
-            using var resource = typeof(ManagedPreviewBridge).Assembly.GetManifestResourceStream(ManagedPreviewContract.ResourceName)
-                ?? throw new InvalidDataException("Original sample resource missing.");
-            if (resource.Length is <= 0 or > ManagedPlugins.MaxAssemblyBytes)
-                throw new InvalidDataException("Original sample resource size invalid.");
-            // Stream.ReadExactly is not supplied by the .NET 6 host.
-            var sample = new byte[(int)resource.Length];
-            int read = 0;
-            while (read < sample.Length)
-            {
-                int n = resource.Read(sample, read, sample.Length - read);
-                if (n == 0) throw new InvalidDataException("Incomplete embedded sample.");
-                read += n;
-            }
-            if (resource.ReadByte() != -1) throw new InvalidDataException("Unexpected embedded sample length.");
+            var sample = ReadSample();
             sampleHash = Convert.ToHexString(SHA256.HashData(sample));
             var report = EmbeddedSampleExercise.Run(sample);
-            Status = report.Succeeded ? "Embedded sample completed; gameplay disabled." : "Embedded sample failed; see BepInEx log.";
+            Status = report.Succeeded ? "F2 lifecycle completed. F1: Read-only scene observation." : "Embedded sample failed; see BepInEx log.";
             Write(log, sampleHash, report.Succeeded, report.Events.Select(e => new { modId = e.ModId, phase = e.Phase, message = e.Message }).ToArray(),
                 report.Errors.ToArray());
         }
@@ -57,6 +45,24 @@ internal static class ManagedPreviewBridge
             Status = "Embedded sample failed; see BepInEx log.";
             Write(log, sampleHash, false, Array.Empty<object>(), new[] { e.GetType().Name });
         }
+    }
+
+    internal static byte[] ReadSample()
+    {
+        using var resource = typeof(ManagedPreviewBridge).Assembly.GetManifestResourceStream(ManagedPreviewContract.ResourceName)
+            ?? throw new InvalidDataException("Original sample resource missing.");
+        if (resource.Length is <= 0 or > ManagedPlugins.MaxAssemblyBytes)
+            throw new InvalidDataException("Original sample resource size invalid.");
+        var sample = new byte[(int)resource.Length];
+        int read = 0;
+        while (read < sample.Length)
+        {
+            int n = resource.Read(sample, read, sample.Length - read);
+            if (n == 0) throw new InvalidDataException("Incomplete embedded sample.");
+            read += n;
+        }
+        if (resource.ReadByte() != -1) throw new InvalidDataException("Unexpected embedded sample length.");
+        return sample;
     }
 
     private static void Write(ManualLogSource log, string sampleHash, bool succeeded, object events, string[] errors)

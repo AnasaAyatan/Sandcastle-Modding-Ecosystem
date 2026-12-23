@@ -35,7 +35,8 @@ public sealed class SimulationReport
 public static class LifecycleSimulator
 {
     public static SimulationReport Run(LoadPlan plan, IReadOnlyDictionary<string, IModPlugin> plugins,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? settings = null)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? settings = null,
+        IReadOnlyList<SceneObservation>? sceneObservations = null)
     {
         if (plan is null) throw new ArgumentNullException(nameof(plan));
         if (plugins is null) throw new ArgumentNullException(nameof(plugins));
@@ -63,7 +64,15 @@ public static class LifecycleSimulator
         }
         if (errors.Count > 0) return new SimulationReport(events, errors);
 
+        if (sceneObservations is not null && (sceneObservations.Count is < 1 or > 16))
+            return new SimulationReport(events, new[] { "Invalid scene observation sequence; no plugins invoked." });
+        SceneObservation[]? observations = sceneObservations?.ToArray();
+        if (observations is not null && (observations.Length is < 1 or > 16 ||
+            observations.Where((value, index) => value is null || value.Sequence != index + 1).Any()))
+            return new SimulationReport(events, new[] { "Invalid scene observation sequence; no plugins invoked." });
+        var dispatcher = observations is null ? null : new SceneObservationDispatcher(plan.Order);
         var attempted = new List<string>();
+        var contexts = new List<Context>();
         try
         {
             foreach (var id in plan.Order)
@@ -72,7 +81,11 @@ public static class LifecycleSimulator
                 events.Add(new LifecycleEvent(id, "initialize", "begin"));
                 try
                 {
-                    selected[id].Initialize(new Context(id, events, settings is not null && settings.TryGetValue(id, out var values) ? values : null));
+                    var values = settings is not null && settings.TryGetValue(id, out var supplied) ? supplied : null;
+                    Context context = dispatcher is null ? new Context(id, events, values) :
+                        new SceneContext(id, events, values, dispatcher);
+                    contexts.Add(context);
+                    selected[id].Initialize(context);
                     events.Add(new LifecycleEvent(id, "initialize", "complete"));
                 }
                 catch (Exception e)
@@ -92,9 +105,12 @@ public static class LifecycleSimulator
                     break;
                 }
             }
+            if (errors.Count == 0 && dispatcher is not null && observations is not null)
+                dispatcher.Dispatch(observations, events, errors);
         }
         finally
         {
+            dispatcher?.Freeze();
             for (var i = attempted.Count - 1; i >= 0; i--)
             {
                 var id = attempted[i];
@@ -109,14 +125,19 @@ public static class LifecycleSimulator
                     errors.Add($"{id}: Stop failed ({e.GetType().Name}).");
                 }
             }
+            dispatcher?.Close();
+            foreach (var context in contexts) context.Close();
         }
         return new SimulationReport(events, errors);
     }
 
-    private sealed class Context : IModConfigurationContext
+    private class Context : IModConfigurationContext
     {
         private readonly List<LifecycleEvent> _events;
         private int _logCount;
+        private readonly int _owner = Environment.CurrentManagedThreadId;
+        private bool _closed;
+        public void Close() => _closed = true;
         public string ModId { get; }
         public string ApiVersion => SdkInfo.ApiVersion;
         private readonly IReadOnlyDictionary<string, string> _settings;
@@ -132,11 +153,19 @@ public static class LifecycleSimulator
         public void Log(ModLogLevel level, string message)
         {
             // Limit synchronous context logging; log data is not interpreted as a command.
-            if (_logCount >= 100) return;
+            if (_closed || Environment.CurrentManagedThreadId != _owner || _logCount >= 100) return;
             _logCount++;
             var text = message ?? "";
             if (text.Length > 512) text = text.Substring(0, 512);
             _events.Add(new LifecycleEvent(ModId, "log:" + level, text));
         }
     }
+    private sealed class SceneContext : Context, IModSceneContext
+    {
+        private readonly SceneObservationDispatcher dispatcher;
+        public SceneContext(string id, List<LifecycleEvent> events, IReadOnlyDictionary<string, string>? values,
+            SceneObservationDispatcher dispatcher) : base(id, events, values) => this.dispatcher = dispatcher;
+        public IDisposable SubscribeSceneObserved(Action<SceneObservation> handler) => dispatcher.Subscribe(ModId, handler);
+    }
+
 }

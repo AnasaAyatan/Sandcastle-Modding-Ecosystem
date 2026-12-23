@@ -139,12 +139,16 @@ public static class ManagedPlugins
             throw new DllNotFoundException("Native libraries are unsupported by the managed exercise format.");
     }
 
-    public static SimulationReport Exercise(LoadPlan plan, IReadOnlyList<ManagedCode> code)
+    public static SimulationReport Exercise(LoadPlan plan, IReadOnlyList<ManagedCode> code,
+        IReadOnlyList<SceneObservation>? sceneObservations = null)
     {
         if (!plan.IsValid || code.Count is < 1 or > MaxPlugins ||
             !plan.Order.SequenceEqual(code.Select(p => p.Id), StringComparer.Ordinal))
             throw new InvalidDataException("Managed inputs do not exactly match a valid ordered plan.");
 
+        if (sceneObservations is not null && ((sceneObservations.Count is < 1 or > 16) ||
+            sceneObservations.Where((value, index) => value is null || value.Sequence != index + 1).Any()))
+            throw new InvalidDataException("Invalid scene observation sequence.");
         if (code.Any(c => c.Bytes.Length is <= 0 or > MaxAssemblyBytes) ||
             code.Sum(c => (long)c.Bytes.Length) > 32 * 1024 * 1024)
             throw new InvalidDataException("Managed assembly set exceeds limits.");
@@ -184,7 +188,7 @@ public static class ManagedPlugins
                     throw new InvalidDataException($"{copies[i].Id}: constructor failed ({error.InnerException?.GetType().Name ?? error.GetType().Name}); no lifecycle invoked.");
                 }
             }
-            return LifecycleSimulator.Run(plan, plugins, copies.ToDictionary(c => c.Id, c => c.Settings, StringComparer.Ordinal));
+            return LifecycleSimulator.Run(plan, plugins, copies.ToDictionary(c => c.Id, c => c.Settings, StringComparer.Ordinal), sceneObservations);
         }
         finally
         {

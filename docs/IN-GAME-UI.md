@@ -319,3 +319,12 @@ UI-preview stage or trial never executes sample code; the managed mode
 requires a distinct compile and explicit trial confirmation. The test does
 not validate the title-only game lifecycle, arbitrary mod execution,
 native game hooks or saved-world compatibility.
+
+### Phase 22 read-only scene exercise
+
+The new managed developer preview retains F9 and F2; after F2, press F1
+inside the open panel to observe the active scene once. This routes a small
+immutable snapshot to the two original sample plugins and performs immediate
+cleanup. It is not an automatic scene transition hook or mod enablement.
+Use a fresh trial session and Finish to verify both structured records,
+recover the installation, and compare non-log save bytes.

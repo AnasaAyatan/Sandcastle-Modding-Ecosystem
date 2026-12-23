@@ -244,6 +244,12 @@ try
                 State = "synthetic-embedded-preview-rehearsal-recovered", RuntimeEnabled = false }));
             return 0;
         }
+        case ["verify-scene-preview-evidence", var stage, var game, var catalog, var log]:
+        {
+            var report = ScenePreviewEvidence.Verify(stage, game, catalog, log);
+            Console.WriteLine(JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            return report.EvidenceMatched ? 0 : 2;
+        }
         case ["verify-managed-preview-evidence", var stage, var game, var catalog, var log]:
         {
             var report = ManagedPreviewEvidence.Verify(stage, game, catalog, log);
@@ -475,6 +481,7 @@ try
             Console.WriteLine("inspect-managed-preview <stage>");
             Console.WriteLine("trial-install-managed-preview <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-embedded-samples-only");
             Console.WriteLine("trial-rehearse-managed-preview <stage>");
+            Console.WriteLine("verify-scene-preview-evidence <stage> <game> <catalog> <single-launch-log>");
             Console.WriteLine("verify-managed-preview-evidence <stage> <game> <catalog> <single-launch-log>");
             Console.WriteLine("trial-install-ui-preview <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-ui-preview-only");
             Console.WriteLine("trial-rehearse-ui-preview <stage>");

@@ -51,3 +51,27 @@ for the new package descriptor, original source examples, configuration
 interface, exact review digest and execution restrictions. This exercise
 does not run inside Sandcastle and is not a security sandbox. Native game
 capabilities and loader CLR integration remain separate.
+
+## Optional read-only scene observation
+
+The experimental `IModSceneContext` capability extends `IModContext` without
+requiring earlier plugins to implement a new method. Example:
+
+```csharp
+private IDisposable? observation;
+public void Initialize(IModContext context)
+{
+    if (context is IModSceneContext scenes)
+        observation = scenes.SubscribeSceneObserved(scene =>
+            context.Log(ModLogLevel.Information, scene.SceneName));
+}
+public void Start() { }
+public void Stop() => observation?.Dispose();
+```
+
+Capability availability is explicit. No retained native game references,
+automatic scene-change events or construction modifications are provided.
+The synchronous dispatcher invokes subscribers only after startup succeeds,
+rejects late registration and foreign-thread operations, and always releases
+handlers at cleanup. See [managed mods](MANAGED-MODS.md) for limitations and
+the title-screen-only F1/F2 developer trial.

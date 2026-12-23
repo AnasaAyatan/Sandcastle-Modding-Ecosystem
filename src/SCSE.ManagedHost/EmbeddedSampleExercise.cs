@@ -8,7 +8,7 @@ namespace Sandcastle.Mods.ManagedHost;
 /// supplied by the developer preview's embedded resource, not vault packages.</summary>
 public static class EmbeddedSampleExercise
 {
-    public static SimulationReport Run(byte[] sample)
+    public static SimulationReport Run(byte[] sample, IReadOnlyList<SceneObservation>? observations = null)
     {
         var core = ManagedPlugins.Inspect(sample, ManagedPreviewContract.CoreEntry);
         var extension = ManagedPlugins.Inspect(sample, ManagedPreviewContract.ExtensionEntry);
@@ -30,6 +30,6 @@ public static class EmbeddedSampleExercise
                 new Dictionary<string,string>(StringComparer.Ordinal) { ["greeting"] = ManagedPreviewContract.Greeting }),
             new ManagedCode(ManagedPreviewContract.ExtensionId, ManagedPreviewContract.ExtensionEntry, sample,
                 new Dictionary<string,string>(StringComparer.Ordinal))
-        });
+        }, observations);
     }
 }

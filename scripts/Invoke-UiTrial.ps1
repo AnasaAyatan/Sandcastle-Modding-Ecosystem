@@ -70,7 +70,7 @@ try {
         Invoke-Cli save-verify "$BaselineSnapshot"
         if ($ManagedPreview) {
             Invoke-Cli inspect-managed-preview "$stage"
-            $answer = Read-Host 'Steam Cloud disabled, no update, original embedded F2 sample trial at title screen approved? Type CONFIRM'
+            $answer = Read-Host 'Steam Cloud disabled, no update, original embedded F2 lifecycle / F1 scene observation trial at title screen approved? Type CONFIRM'
         } else {
             $answer = Read-Host 'Steam Cloud disabled, no Steam update, title-screen-only trial approved? Type CONFIRM'
         }
@@ -82,7 +82,7 @@ try {
         Assert-Closed
         if ($ManagedPreview) {
             Invoke-Cli trial-install-managed-preview "$GameDirectory" "$catalog" "$stage" "$inventory" "$SaveDirectory" "$snapshot" "$session" --confirm-embedded-samples-only
-            Write-Host 'Open the panel with F9, then press F2 once to run the embedded original sample.'
+            Write-Host 'Open with F9. Press F2 once for lifecycle, and F1 once for scene observation if advertised in the panel.'
         } else {
             Invoke-Cli trial-install-ui-preview "$GameDirectory" "$catalog" "$stage" "$inventory" "$SaveDirectory" "$snapshot" "$session" --confirm-ui-preview-only
         }
@@ -98,9 +98,13 @@ try {
         Compare-Saves "$snapshot" "$after"
         $log = Join-Path $session 'quarantine/BepInEx/LogOutput.log'
         Invoke-Cli verify-runtime-evidence "$stage" "$GameDirectory" "$catalog" "$log"
-        if ($ManagedPreview) { Invoke-Cli verify-managed-preview-evidence "$stage" "$GameDirectory" "$catalog" "$log" }
+        if ($ManagedPreview) {
+            Invoke-Cli verify-managed-preview-evidence "$stage" "$GameDirectory" "$catalog" "$log"
+            $mode = (Invoke-Cli inspect-managed-preview "$stage" | Out-String | ConvertFrom-Json)
+            if ($mode.ScenePreviewAvailable) { Invoke-Cli verify-scene-preview-evidence "$stage" "$GameDirectory" "$catalog" "$log" }
+        }
         if ((Get-Item -LiteralPath $log).Length -gt 16777216) { throw 'Log exceeds the trial review limit.' }
-        Get-Content -LiteralPath $log | Select-String 'scmm.ui-preview|scse.managed-preview|Chainloader startup complete|Error|Fatal'
+        Get-Content -LiteralPath $log | Select-String 'scmm.ui-preview|scse.managed-preview|scse.scene-observation|Chainloader startup complete|Error|Fatal'
         $ids = @(Get-Content -LiteralPath $log | ForEach-Object {
             if ($_ -cmatch 'scmm\.ui-preview\.draft-staged: ([a-f0-9]{32})') { $Matches[1] }
         } | Select-Object -Unique)

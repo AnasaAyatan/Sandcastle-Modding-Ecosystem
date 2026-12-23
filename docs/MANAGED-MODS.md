@@ -204,3 +204,37 @@ CLI. The CLR 6 managed preview is a **new developer trial candidate**;
 compile, launch, F2 input, main menu, recovery and save comparison must
 be checked on the actual Windows installation before promoting this
 milestone. No public installation or arbitrary mod activation is authorized.
+
+## Read-only scene observation (Phase 22 candidate)
+
+The optional SDK interface `IModSceneContext` lets a trusted plugin register an
+`Action<SceneObservation>` during Initialize or Start. Data consists of a
+sequence, scene handle, name and origin (Synthetic or UnityGui). No Unity
+object, pointer, writable property or construction API is exposed.
+
+The dispatcher freezes registration when all selected plugins start, delivers
+the observations on the owner thread in dependency order (registration order
+within one plugin), and attempts reverse-order cleanup after an error.
+Subscription tokens cancel future calls; all handlers are released on shutdown.
+Each exercise is limited to 16 observations and eight subscriptions per mod,
+with a 256-subscription global limit. Ordinary lifecycle exercises do not
+advertise the scene capability. As with the managed host, this is a trusted
+code contract, not a sandbox or general-purpose fault isolation.
+
+The separate explicit managed preview now offers F1 and F2. In a fresh
+`managed-preview-trial-011`, open the title-screen panel with F9, press F2 once
+for the established sample lifecycle, then F1 once. F1 obtains the active
+Unity scene's name and handle inside the observed IMGUI callback and invokes
+the same original sample types with a single read-only observation. This is
+a manually requested snapshot, **not** an automatic scene-loaded event.
+No persistent mod, native method patch, gameplay or save write is enabled.
+
+Finish using the same script and mode as Start. New managed-preview stages
+advertise the additional bridge through metadata; the CLI then requires one
+`scse.scene-observation.v1` log record, matching the existing preflight and
+F2 evidence, adapter and sample hashes, CLR, sequence, exact events, and
+scene payload. Old phase 21 stages do not require this new record. Finish
+recovers the installation before checking evidence; matching evidence is
+not attestation or permission to activate gameplay mods. Compile, actual
+F1/F2 input, scene payload, recovery and save verification remain required
+on the Windows test installation.

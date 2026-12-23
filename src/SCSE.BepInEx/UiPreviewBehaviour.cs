@@ -129,6 +129,14 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
         var evt = Event.current;
         if (evt is null || evt.type != EventType.KeyUp || evt.rawType != EventType.KeyUp) return;
 #if SCSE_MANAGED_PREVIEW
+        if (evt.keyCode == KeyCode.F1 && nav.Visible)
+        {
+            evt.Use();
+            pointer?.Cancel();
+            var observed = SceneManager.GetActiveScene();
+            ScenePreviewBridge.RunOnce(UiPreviewLog.Sink, observed.name ?? string.Empty, observed.handle);
+            return;
+        }
         if (evt.keyCode == KeyCode.F2 && nav.Visible)
         {
             evt.Use();
@@ -295,7 +303,7 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
                 // without mutating the global GUI skin.
                 GUI.Label(new Rect(x + 20, y + 13, 500, 34), "Sandcastle Mod Manager");
 #if SCSE_MANAGED_PREVIEW
-                GUI.Label(new Rect(x + 20, y + 38, 710, 23), ManagedPreviewBridge.Status);
+                GUI.Label(new Rect(x + 20, y + 38, 710, 23), ScenePreviewBridge.Status ?? ManagedPreviewBridge.Status);
 #else
                 GUI.Label(new Rect(x + 20, y + 38, 710, 23), "Offline draft editor  |  Gameplay changes disabled");
 #endif
