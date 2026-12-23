@@ -24,6 +24,24 @@
     <Reference Include="Il2Cppmscorlib" HintPath="$(InteropRoot)/Il2Cppmscorlib.dll" Private="false" Aliases="UnityInterop" />
     <Reference Include="Il2CppInterop.Runtime" HintPath="$(BepInExRoot)/BepInEx/core/Il2CppInterop.Runtime.dll" Private="false" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(EnableManagedPreview)' == 'true'">
+    <DefineConstants>$(DefineConstants);SCSE_MANAGED_PREVIEW</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableManagedPreview)' == 'true'">
+    <!-- Link the tested CLR-only host and planner sources so the private trial
+         retains exactly the three existing staged SCSE assemblies. -->
+    <Compile Include="../SCSE.Core/DependencyPlanner.cs" Link="ManagedPreview/DependencyPlanner.cs" />
+    <Compile Include="../SCSE.Core/StableVersions.cs" Link="ManagedPreview/StableVersions.cs" />
+    <Compile Include="../SCSE.Core/ModManifest.cs" Link="ManagedPreview/ModManifest.cs" />
+    <Compile Include="../SCSE.Core/LifecycleSimulator.cs" Link="ManagedPreview/LifecycleSimulator.cs" />
+    <Compile Include="../SCSE.ManagedHost/ManagedPlugins.cs" Link="ManagedPreview/ManagedPlugins.cs" />
+    <Compile Include="../SCSE.ManagedHost/EmbeddedSampleExercise.cs" Link="ManagedPreview/EmbeddedSampleExercise.cs" />
+    <EmbeddedResource Include="../../examples/managed/bin/$(Configuration)/netstandard2.1/SCSE.Example.Managed.dll" LogicalName="SCSE.OriginalManagedSample.dll" />
+  </ItemGroup>
+  <Target Name="RequireEmbeddedManagedPreview" BeforeTargets="PrepareForBuild" Condition="'$(EnableManagedPreview)' == 'true'">
+    <Error Condition="'$(EnableUiPreview)' != 'true'" Text="Managed sample preview requires the explicit UI preview." />
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/../../examples/managed/bin/$(Configuration)/netstandard2.1/SCSE.Example.Managed.dll')" Text="Build the original sample project first; no external mod assembly can be supplied." />
+  </Target>
   <Target Name="RequireLocalInterop" BeforeTargets="ResolveReferences" Condition="'$(EnableUiPreview)' == 'true'">
     <Error Condition="'$(InteropRoot)' == ''" Text="Explicit private generated interop directory required for UI preview." />
     <Error Condition="!Exists('$(InteropRoot)/UnityEngine.CoreModule.dll') Or !Exists('$(InteropRoot)/UnityEngine.IMGUIModule.dll') Or !Exists('$(InteropRoot)/UnityEngine.InputLegacyModule.dll') Or !Exists('$(InteropRoot)/Il2Cppmscorlib.dll') Or !Exists('$(BepInExRoot)/BepInEx/core/Il2CppInterop.Runtime.dll')" Text="Required generated Unity preview references are missing." />

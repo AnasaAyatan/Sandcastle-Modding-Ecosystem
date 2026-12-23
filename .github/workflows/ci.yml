@@ -68,6 +68,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.404'
+      - name: Compile shared managed host against CLR 6
+        shell: pwsh
+        run: dotnet build src/SCSE.ManagedHost/SCSE.ManagedHost.csproj -c Release -p:BuildLoaderClr=true --source https://api.nuget.org/v3/index.json
       - name: Compile and stage against exact observed BepInEx archive
         shell: pwsh
         run: |

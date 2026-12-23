@@ -307,3 +307,15 @@ the game and invoke `trial-recover` on the exact existing session with the
 CLI; never manually overwrite game files. Never launch if Start failed.
 Steam Cloud/update state must be checked by the developer.
 Actual game trial and Windows verification still required for this milestone.
+
+### Embedded sample preview mode
+
+A separate developer-only managed build adds F2 within the open F9 panel.
+This executes only the two original embedded SCSE sample entry types,
+once, and immediately runs reverse-order cleanup. See
+[CLR 6 embedded sample preview](MANAGED-MODS.md#clr-6-embedded-sample-preview)
+for dedicated stage, installation, evidence and recovery commands. A normal
+UI-preview stage or trial never executes sample code; the managed mode
+requires a distinct compile and explicit trial confirmation. The test does
+not validate the title-only game lifecycle, arbitrary mod execution,
+native game hooks or saved-world compatibility.

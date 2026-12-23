@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using Sandcastle.Mods.Runtime;
 
 namespace Sandcastle.Mods.Infrastructure;
 
@@ -96,6 +97,14 @@ public static class UiInteropAudit
     internal static bool IsPreviewAdapter(string path) => ReadMetadata(path, "SCSE.BepInEx", reader =>
         reader.TypeDefinitions.Any(h => TypeName(reader, reader.GetTypeDefinition(h)) ==
             "Sandcastle.Mods.BepInExAdapter.UiPreviewBehaviour"));
+
+    internal static bool IsManagedPreviewAdapter(string path) => ReadMetadata(path, "SCSE.BepInEx", reader =>
+    {
+        bool bridge = reader.TypeDefinitions.Any(h => TypeName(reader, reader.GetTypeDefinition(h)) == ManagedPreviewContract.BridgeType);
+        bool resource = reader.ManifestResources.Any(h => reader.GetString(reader.GetManifestResource(h).Name) == ManagedPreviewContract.ResourceName);
+        if (bridge != resource) throw new InvalidDataException("Incomplete managed sample preview marker.");
+        return bridge;
+    });
 
     private static string TypeName(MetadataReader reader, TypeDefinition type)
     {

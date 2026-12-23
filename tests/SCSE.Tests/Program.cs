@@ -159,5 +159,6 @@ DeploymentTests.Run(Test);
 SaveProtectionTests.Run(Test);
 UiInteropTests.Run(Test);
 ManagedExerciseTests.Run(Test);
+ManagedPreviewTests.Run(Test);
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

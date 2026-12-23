@@ -128,6 +128,16 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
         if (nav.Dismissed) return;
         var evt = Event.current;
         if (evt is null || evt.type != EventType.KeyUp || evt.rawType != EventType.KeyUp) return;
+#if SCSE_MANAGED_PREVIEW
+        if (evt.keyCode == KeyCode.F2 && nav.Visible)
+        {
+            evt.Use();
+            pointer?.Cancel();
+            UiPreviewLog.Sink?.LogInfo("scse.managed-preview.requested");
+            ManagedPreviewBridge.RunOnce(UiPreviewLog.Sink);
+            return;
+        }
+#endif
         int functionKey = evt.keyCode switch
         {
             KeyCode.F3 => 3,
@@ -284,7 +294,11 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
                 // Keep the default label style; canvas scaling provides readable sizing
                 // without mutating the global GUI skin.
                 GUI.Label(new Rect(x + 20, y + 13, 500, 34), "Sandcastle Mod Manager");
+#if SCSE_MANAGED_PREVIEW
+                GUI.Label(new Rect(x + 20, y + 38, 710, 23), ManagedPreviewBridge.Status);
+#else
                 GUI.Label(new Rect(x + 20, y + 38, 710, 23), "Offline draft editor  |  Gameplay changes disabled");
+#endif
                 if (!keyboardUnavailable)
                     GUI.Label(new Rect(x + 20, y + 60, 710, 20), "F6 Library    F7 Profiles    F8 Compatibility    F9 Close");
                 if (GUI.Button(new Rect(x + w - 94, y + 20, 74, 30), "Close"))

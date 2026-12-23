@@ -34,10 +34,11 @@ public sealed class DiagnosticPlugin : BasePlugin
                 ["BepInEx.Core.dll"] = Fingerprint(typeof(BepInPlugin).Assembly),
                 ["BepInEx.Unity.IL2CPP.dll"] = Fingerprint(typeof(BasePlugin).Assembly)
             };
+            string runId = Guid.NewGuid().ToString("N");
             Log.LogInfo(JsonSerializer.Serialize(new
             {
                 schemaVersion = DiagnosticContract.SchemaVersion, eventName = DiagnosticContract.EventName,
-                runId = Guid.NewGuid().ToString("N"), observedUtc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                runId, observedUtc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
                 productVersion = SdkInfo.ProductVersion, apiVersion = SdkInfo.ApiVersion,
                 buildId = result.BuildId, baselineMatches = result.BaselineMatches, status = result.Status,
                 runtimeEnabled = false, reason = result.Reason,
@@ -51,6 +52,9 @@ public sealed class DiagnosticPlugin : BasePlugin
                 OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
             {
                 UiPreviewLog.Sink = Log;
+#if SCSE_MANAGED_PREVIEW
+                ManagedPreviewBridge.Arm(runId, result.BuildId!, hashes["SCSE.BepInEx.dll"], Log);
+#endif
                 try
                 {
                     AddComponent<UiPreviewBehaviour>();
@@ -68,7 +72,9 @@ public sealed class DiagnosticPlugin : BasePlugin
         {
             Log.LogWarning($"SCSE diagnostic failed ({e.GetType().Name}); runtime disabled.");
         }
-#if SCMM_UI_PREVIEW
+#if SCSE_MANAGED_PREVIEW
+        Log.LogInfo("SCSE/SCMM embedded original sample preview only; F2 is explicit. No external code or gameplay enabled.");
+#elif SCMM_UI_PREVIEW
         Log.LogInfo("SCSE/SCMM developer preview only: no gameplay hooks, mods or save writes activated.");
 #else
         Log.LogInfo("SCSE/SCMM diagnostic only: no hooks, gameplay mods, saves, or UI changes activated.");

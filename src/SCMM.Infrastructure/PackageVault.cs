@@ -405,7 +405,7 @@ public sealed class PackageVault
         // configuration, order and selected vault. This conveys no game authority.
         var hostHashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var assembly in new[] { typeof(ManagedPlugins).Assembly, typeof(PackageVault).Assembly,
-            typeof(DependencyPlanner).Assembly, typeof(SdkInfo).Assembly })
+            typeof(DependencyPlanner).Assembly, typeof(SdkInfo).Assembly, typeof(Sandcastle.Mods.Runtime.ManagedPreviewContract).Assembly })
         {
             using var host = File.OpenRead(assembly.Location);
             hostHashes.Add(assembly.GetName().Name!, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(host)));

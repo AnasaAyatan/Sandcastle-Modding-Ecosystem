@@ -14,6 +14,8 @@ This source milestone implements a strict mod manifest reader, deterministic dep
 The toolkit now includes an explicit offline managed-plugin host using
 real local DLLs, verified package review, dependency-ordered lifecycle
 and validated configuration. It is not a sandbox or a live game loader.
+A distinct opt-in CLR 6 embedded sample preview is now available for local
+developer validation through BepInEx; it does not load external packages.
 See [managed mods and instructions](docs/MANAGED-MODS.md). Run only original
 or independently trusted code while Sandcastle is closed.
 

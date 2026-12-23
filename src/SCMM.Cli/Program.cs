@@ -225,6 +225,31 @@ try
                 ScseInstalled = false, RuntimeEnabled = false }, new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
+        case ["inspect-managed-preview", var stage]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(ManagedPreviewEvidence.InspectStage(stage), new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["trial-install-managed-preview", var game, var catalog, var stage, var inventory, var save, var snapshot, var session, "--confirm-embedded-samples-only"]:
+        {
+            var directory = RuntimeLoaderTrial.Install(game, catalog, stage, inventory, save, snapshot, session,
+                includeDiagnostic: true, uiPreview: true, managedPreview: true);
+            Console.WriteLine(JsonSerializer.Serialize(new { State = "embedded-sample-preview-installed-no-launch", Session = directory,
+                EmbeddedSamplePreview = true, GameplayModsEnabled = false, RuntimeEnabled = false }, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["trial-rehearse-managed-preview", var stage]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { PayloadFiles = RuntimeLoaderTrial.Rehearse(stage, includeDiagnostic: true, uiPreview: true, managedPreview: true),
+                State = "synthetic-embedded-preview-rehearsal-recovered", RuntimeEnabled = false }));
+            return 0;
+        }
+        case ["verify-managed-preview-evidence", var stage, var game, var catalog, var log]:
+        {
+            var report = ManagedPreviewEvidence.Verify(stage, game, catalog, log);
+            Console.WriteLine(JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            return report.EvidenceMatched ? 0 : 2;
+        }
         case ["trial-install-ui-preview", var game, var catalog, var stage, var inventory, var save, var snapshot, var session, "--confirm-ui-preview-only"]:
         {
             var directory = RuntimeLoaderTrial.Install(game, catalog, stage, inventory, save, snapshot, session,
@@ -447,6 +472,10 @@ try
             Console.WriteLine("trial-rehearse-loader <stage>");
             Console.WriteLine("trial-install-diagnostic <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-diagnostic-only");
             Console.WriteLine("trial-rehearse-diagnostic <stage>");
+            Console.WriteLine("inspect-managed-preview <stage>");
+            Console.WriteLine("trial-install-managed-preview <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-embedded-samples-only");
+            Console.WriteLine("trial-rehearse-managed-preview <stage>");
+            Console.WriteLine("verify-managed-preview-evidence <stage> <game> <catalog> <single-launch-log>");
             Console.WriteLine("trial-install-ui-preview <game> <catalog> <stage> <inventory> <save-source> <snapshot> <new-session> --confirm-ui-preview-only");
             Console.WriteLine("trial-rehearse-ui-preview <stage>");
             Console.WriteLine("trial-recover <session>");

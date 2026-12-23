@@ -3,10 +3,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][ValidateSet('Start','Finish')][string]$Action,
-    [Parameter(Mandatory=$true)][ValidatePattern('^ui-preview-trial-[0-9]{3,6}$')][string]$SessionName,
+    [Parameter(Mandatory=$true)][ValidatePattern('^(ui|managed)-preview-trial-[0-9]{3,6}$')][string]$SessionName,
     [Parameter(Mandatory=$true)][string]$Preparation,
     [Parameter(Mandatory=$true)][string]$Vault,
     [string]$BaselineSnapshot,
+    [switch]$ManagedPreview,
     [string]$GameDirectory = 'C:\Program Files (x86)\Steam\steamapps\common\Sandcastle',
     [string]$SaveDirectory = "$env:USERPROFILE\AppData\LocalLow\BubblebirdStudio\Sandcastle",
     [string]$BackupParent = "$env:USERPROFILE\Documents\Sandcastle-Save-Backups"
@@ -40,6 +41,9 @@ function Compare-Saves([string]$Before, [string]$After) {
     Write-Host 'NON-LOG SAVE DATA VERIFIED' -ForegroundColor Green
 }
 Assert-Closed
+if ([bool]$ManagedPreview -ne $SessionName.StartsWith('managed-preview-trial-', [StringComparison]::Ordinal)) {
+    throw 'The session name and ManagedPreview mode must match.'
+}
 Push-Location $root
 try {
     $local = Join-Path $root 'local'
@@ -64,14 +68,24 @@ try {
         Invoke-Cli runtime-inventory-compare "$GameDirectory" "$catalog" "$inventory"
         Invoke-Cli inspect-stage "$stage"
         Invoke-Cli save-verify "$BaselineSnapshot"
-        $answer = Read-Host 'Steam Cloud disabled, no Steam update, title-screen-only trial approved? Type CONFIRM'
+        if ($ManagedPreview) {
+            Invoke-Cli inspect-managed-preview "$stage"
+            $answer = Read-Host 'Steam Cloud disabled, no update, original embedded F2 sample trial at title screen approved? Type CONFIRM'
+        } else {
+            $answer = Read-Host 'Steam Cloud disabled, no Steam update, title-screen-only trial approved? Type CONFIRM'
+        }
         if ($answer -cne 'CONFIRM') { throw 'Trial cancelled.' }
         Assert-Closed
         Invoke-Cli save-backup "$SaveDirectory" "$snapshot"
         Compare-Saves "$BaselineSnapshot" "$snapshot"
         Invoke-Cli vault-export-ui-view "$Vault" "$build"
         Assert-Closed
-        Invoke-Cli trial-install-ui-preview "$GameDirectory" "$catalog" "$stage" "$inventory" "$SaveDirectory" "$snapshot" "$session" --confirm-ui-preview-only
+        if ($ManagedPreview) {
+            Invoke-Cli trial-install-managed-preview "$GameDirectory" "$catalog" "$stage" "$inventory" "$SaveDirectory" "$snapshot" "$session" --confirm-embedded-samples-only
+            Write-Host 'Open the panel with F9, then press F2 once to run the embedded original sample.'
+        } else {
+            Invoke-Cli trial-install-ui-preview "$GameDirectory" "$catalog" "$stage" "$inventory" "$SaveDirectory" "$snapshot" "$session" --confirm-ui-preview-only
+        }
         Write-Host 'UI TRIAL READY — launch manually and stay at the title screen.' -ForegroundColor Green
         Write-Host "Press F9; F6/F7/F8 pages; F3/F4 row; F10 edit; F11 stage; F5 reset."
         Write-Host "After closing Sandcastle, run this script again with -Action Finish."
@@ -84,8 +98,9 @@ try {
         Compare-Saves "$snapshot" "$after"
         $log = Join-Path $session 'quarantine/BepInEx/LogOutput.log'
         Invoke-Cli verify-runtime-evidence "$stage" "$GameDirectory" "$catalog" "$log"
+        if ($ManagedPreview) { Invoke-Cli verify-managed-preview-evidence "$stage" "$GameDirectory" "$catalog" "$log" }
         if ((Get-Item -LiteralPath $log).Length -gt 16777216) { throw 'Log exceeds the trial review limit.' }
-        Get-Content -LiteralPath $log | Select-String 'scmm.ui-preview|Chainloader startup complete|Error|Fatal'
+        Get-Content -LiteralPath $log | Select-String 'scmm.ui-preview|scse.managed-preview|Chainloader startup complete|Error|Fatal'
         $ids = @(Get-Content -LiteralPath $log | ForEach-Object {
             if ($_ -cmatch 'scmm\.ui-preview\.draft-staged: ([a-f0-9]{32})') { $Matches[1] }
         } | Select-Object -Unique)

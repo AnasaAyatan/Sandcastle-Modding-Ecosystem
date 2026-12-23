@@ -146,3 +146,61 @@ The existing in-game draft preview and desktop inbox are independent of
 this offline host. The previous milestone was locally verified with 226
 core checks and 62 desktop checks; new managed host tests require Windows
 verification of this commit.
+
+## CLR 6 embedded sample preview
+
+The explicit `EnableManagedPreview=true` developer build links the same
+managed host and dependency/lifecycle sources into the existing BepInEx
+adapter; it adds no new staged DLLs. It includes only the original locally
+compiled sample resource. The separate CLR 6 build also validates shared
+source compatibility; neither compile establishes live game compatibility.
+
+This mode cannot be installed by the ordinary UI-preview trial command.
+The special trial verifies the adapter mode, extracts the embedded
+resource via read-only PE metadata, checks both entry-point metadata
+records, and compares the exact resource hash with the locally built
+source sample. The normal three-assembly stage/recovery inventory and
+save snapshot gates still apply. There is no vault access or external
+package path in the game adapter.
+
+Prepare only after verifying the previous trial has been recovered:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Prepare-UiPreview.ps1 -GameDirectory "$gameDir" -PriorStage "$priorStage" -PriorTrial "$priorTrial" -LoaderZip "$zip" -ManagedPreview
+```
+
+Use the printed **Preparation** directory, a known offline UI demo vault
+and the last verified pre/post-trial save snapshot. The existing trial
+script accepts an explicit managed mode:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Invoke-UiTrial.ps1 -Action Start -SessionName managed-preview-trial-010 -Preparation "$prep" -Vault "$vault" -BaselineSnapshot "$previous" -ManagedPreview
+# After READY, launch via Steam; remain at the title screen. F9 opens SCMM.
+# Press F2 once inside the open panel; confirm the sample completion label.
+# Close Sandcastle normally.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Invoke-UiTrial.ps1 -Action Finish -SessionName managed-preview-trial-010 -Preparation "$prep" -Vault "$vault" -ManagedPreview
+```
+
+The explicit key-release route uses the already tested Unity IMGUI
+callback. The two original samples initialize, run, stop and request
+unload synchronously within that callback; settings are fixed developer
+sample values. It does not install game hooks, observe or mutate
+construction state, persist plugins across frames, or activate external
+mods. A second F2 press does not execute them again. The mode requires
+the existing observed game fingerprint match, Windows x64, and CLR 6.
+
+Finish first recovers the additive trial payload and verifies original
+installation and non-log save bytes. The verifier correlates a single
+structured sample record with the preflight run ID, staged adapter and
+sample hashes, CLR major version, explicit trigger, exact ordered
+lifecycle events, and absence of activation claims/errors. It never
+loads the adapter or sample, and matching self-reported evidence is not
+proof of general gameplay compatibility. Missing or failed evidence is
+reported as a failure; all original trial artifacts remain available.
+
+Phase 20 was verified locally: 237 core and 62 desktop checks, plus both
+actual original managed assemblies executed successfully in the .NET 10
+CLI. The CLR 6 managed preview is a **new developer trial candidate**;
+compile, launch, F2 input, main menu, recovery and save comparison must
+be checked on the actual Windows installation before promoting this
+milestone. No public installation or arbitrary mod activation is authorized.

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>SCSE.BepInEx</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../examples/managed/SCSE.Example.Managed.csproj" ReferenceOutputAssembly="false" />
+    <EmbeddedResource Include="../../examples/managed/bin/$(Configuration)/netstandard2.1/SCSE.Example.Managed.dll" LogicalName="SCSE.OriginalManagedSample.dll" />
+  </ItemGroup>
+</Project>
