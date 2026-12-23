@@ -50,6 +50,8 @@ public sealed record VaultInventory(long Revision, IReadOnlyList<VaultPackage> P
     public string ActiveProfile { get; init; } = "default";
     public IReadOnlyList<VaultProfile> Profiles { get; init; } = Array.Empty<VaultProfile>();
 }
+public sealed record UiDraftReview(long SourceRevision, long ResultRevision, string CurrentProfile, string TargetProfile,
+    string Kind, VaultPackage[] Selected, bool PlanValid, string[] LoadOrder, string[] Errors, bool Applied, bool RuntimeEnabled);
 public sealed record VaultSnapshot(VaultInventory Inventory, LoadPlan? Plan)
 {
     public bool RuntimeEnabled => false;
@@ -312,6 +314,60 @@ public sealed class PackageVault
         var inventory = InventoryFromState(current);
         return new VaultSnapshot(inventory, string.IsNullOrWhiteSpace(build)
             ? null : ValidateSelection(current.Enabled, build, current.Active));
+    }
+
+    private string UiVaultKey() => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? _root.ToUpperInvariant() : _root)));
+
+    private UiLibraryView UiView(VaultState current, string build) =>
+        UiLibraryExporter.CreateView(new VaultSnapshot(InventoryFromState(current),
+            ValidateSelection(current.Enabled, build, current.Active)), build, UiVaultKey());
+
+    public UiLibraryView UiView(string build)
+    {
+        using var guard = Lock();
+        return UiView(ReadState(_state), build);
+    }
+
+    // Review and application both recompute the exact source view under the
+    // existing vault lock. A stale/mismatched proposal never commits.
+    public UiDraftReview ReviewUiDraft(UiLibraryDraft draft, string build, bool apply = false)
+    {
+        draft = UiLibraryDraftStore.Validate(draft);
+        using var guard = Lock();
+        var current = ReadState(_state);
+        var view = UiView(current, build);
+        if (UiLibraryViewReader.Digest(view) != draft.ViewSha256)
+            throw new InvalidDataException("Draft source vault, build or revision changed. Export a fresh view.");
+        var target = current.Profiles.SingleOrDefault(p => p.Name == draft.Profile)
+            ?? throw new InvalidDataException("Draft profile is missing.");
+        string[] selection;
+        if (draft.Kind == "selection")
+        {
+            if (draft.Profile != current.ActiveProfile) throw new InvalidDataException("Draft is not for the active profile.");
+            selection = draft.SelectedHashes.OrderBy(x => x, StringComparer.Ordinal).ToArray();
+            if (selection.Any(h => !current.Installed.Contains(h, StringComparer.Ordinal)))
+                throw new InvalidDataException("Draft references an uninstalled archive.");
+            if (selection.ToHashSet(StringComparer.Ordinal).SetEquals(current.Enabled))
+                throw new InvalidDataException("Draft has no changes.");
+        }
+        else
+        {
+            if (draft.Profile == current.ActiveProfile) throw new InvalidDataException("Profile is already active.");
+            selection = target.Enabled.ToArray();
+        }
+        var plan = ValidateSelection(selection, build, target);
+        var selected = view.Packages.Where(p => selection.Contains(p.Hash, StringComparer.Ordinal))
+            .Select(p => new VaultPackage(p.Hash,p.Id,p.Version,true)).ToArray();
+        if (apply)
+        {
+            RequireValid(plan);
+            if (draft.Kind == "selection") Commit(current,current.Installed,selection);
+            else CommitProfiles(current,current.Installed,target.Name,current.Profiles);
+        }
+        return new(current.Revision, apply ? checked(current.Revision + 1) : current.Revision,
+            current.ActiveProfile,target.Name,draft.Kind,selected,plan.IsValid,
+            plan.Order.ToArray(),plan.Errors.ToArray(),apply,false);
     }
 
     public SavePlanContext CaptureSavePlan(string build, long? expectedRevision = null)

@@ -9,6 +9,7 @@
     <ProjectReference Include="../SCSE.Runtime/SCSE.Runtime.csproj" />
     <Compile Include="../SCMM.Infrastructure/RuntimeCatalogReader.cs" Link="RuntimeCatalogReader.cs" />
     <Compile Include="../SCMM.Infrastructure/UiLibraryView.cs" Link="UiLibraryView.cs" />
+    <Compile Include="../SCMM.Infrastructure/UiLibraryDraft.cs" Link="UiLibraryDraft.cs" />
     <EmbeddedResource Include="../../compatibility/builds.json" LogicalName="SCSE.ObservedBuilds.json" />
     <Reference Include="BepInEx.Core" HintPath="$(BepInExRoot)/BepInEx/core/BepInEx.Core.dll" Private="false" />
     <Reference Include="BepInEx.Unity.IL2CPP" HintPath="$(BepInExRoot)/BepInEx/core/BepInEx.Unity.IL2CPP.dll" Private="false" />

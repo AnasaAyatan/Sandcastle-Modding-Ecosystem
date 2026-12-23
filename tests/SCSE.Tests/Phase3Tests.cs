@@ -111,6 +111,40 @@ internal static class Phase3Tests
             Reject(() => v.SetEnabled(a.Hash, false, Build));
             Check(v.Inventory().Packages.All(p => p.Enabled));
         }));
+        test("UI draft dependency review blocks broken selection without mutation", () => Fixture(dir =>
+        {
+            var v = NewVault(dir); var a = Zip(dir, "example.a"); var b = Zip(dir, "example.b", dependency: "example.a");
+            v.Install(a.Path,a.Hash); v.Install(b.Path,b.Hash);
+            v.SetEnabled(a.Hash,true,Build); v.SetEnabled(b.Hash,true,Build);
+            var view = v.UiView(Build);
+            var draft = new UiLibraryDraft(1,UiLibraryViewReader.Digest(view),"selection",view.ActiveProfile,new[] { b.Hash });
+            var review = v.ReviewUiDraft(draft,Build);
+            Check(!review.PlanValid && !review.Applied && v.Inventory().Revision == view.Revision);
+            Reject(() => v.ReviewUiDraft(draft,Build,apply:true));
+            Check(v.Inventory().Packages.All(p => p.Enabled));
+            var valid = draft with { SelectedHashes = System.Array.Empty<string>() };
+            Check(v.ReviewUiDraft(valid,Build).PlanValid);
+            Check(v.ReviewUiDraft(valid,Build,apply:true).Applied);
+            Check(v.Inventory().Revision == view.Revision+1 && v.Inventory().Packages.All(p => !p.Enabled));
+            Reject(() => v.ReviewUiDraft(valid,Build,apply:true));
+            v.Rollback(Build);
+            Check(v.Inventory().Packages.All(p => p.Enabled));
+        }));
+        test("UI profile draft rejects wrong vault and stale revision and commits atomically", () => Fixture(dir =>
+        {
+            var v = NewVault(dir);
+            var other = PackageVault.Initialize(Path.Combine(dir,"other"));
+            v.CreateProfile("vanilla",false);
+            other.CreateProfile("vanilla",false);
+            var view = v.UiView(Build);
+            var draft = new UiLibraryDraft(1,UiLibraryViewReader.Digest(view),"switch-profile","vanilla",System.Array.Empty<string>());
+            Reject(() => other.ReviewUiDraft(draft,Build,apply:true));
+            Check(v.ReviewUiDraft(draft,Build).TargetProfile == "vanilla");
+            Check(v.Inventory().ActiveProfile == "default");
+            Check(v.ReviewUiDraft(draft,Build,apply:true).Applied);
+            Check(v.Inventory().ActiveProfile == "vanilla" && v.Inventory().Revision == view.Revision + 1);
+            Reject(() => v.ReviewUiDraft(draft,Build,apply:true));
+        }));
         test("ambiguous enabled versions rejected but both may be stored", () => Fixture(dir =>
         {
             var v = NewVault(dir); var a = Zip(dir, "example.a"); var b = Zip(dir, "example.a", version: "1.1.0");

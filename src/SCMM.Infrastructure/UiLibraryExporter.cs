@@ -8,14 +8,18 @@ public static class UiLibraryExporter
 {
     public static string Export(string vault, string build)
     {
-        var snapshot = PackageVault.Open(vault).Snapshot(build);
+        var source = PackageVault.Open(vault);
+        return Publish(UiLibraryViewReader.UserRoot(), source.UiView(build));
+    }
+
+    internal static UiLibraryView CreateView(VaultSnapshot snapshot, string build, string vaultKey)
+    {
         var plan = snapshot.Plan ?? throw new InvalidDataException("Build required for UI view.");
         var v = snapshot.Inventory;
-        var view = new UiLibraryView(1,build,SdkInfo.ApiVersion,v.Revision,v.ActiveProfile,
+        return new UiLibraryView(2,build,SdkInfo.ApiVersion,v.Revision,v.ActiveProfile,
             v.Packages.Select(p=>new UiLibraryPackage(p.Hash,p.Id,p.Version,p.Enabled)).ToArray(),
             v.Profiles.Select(p=>new UiLibraryProfile(p.Name,p.EnabledCount,p.Active)).ToArray(),
-            plan.IsValid, plan.Order.ToArray(), plan.Errors.ToArray(), false);
-        return Publish(UiLibraryViewReader.UserRoot(),view);
+            plan.IsValid, plan.Order.ToArray(), plan.Errors.ToArray(), false, vaultKey);
     }
 
     internal static string Publish(string root, UiLibraryView view)

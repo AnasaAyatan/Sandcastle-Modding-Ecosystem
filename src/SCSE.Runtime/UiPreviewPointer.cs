@@ -63,7 +63,7 @@ public sealed class UiPreviewPointer
 }
 
 // Function-key releases only; never select a tab while the panel is closed.
-public enum UiPreviewHotkey { None, Toggle, Library, Profiles, Compatibility }
+public enum UiPreviewHotkey { None, Toggle, Library, Profiles, Compatibility, PreviousRow, NextRow, ResetDraft, EditRow, StageDraft }
 
 public static class UiPreviewHotkeys
 {
@@ -74,9 +74,14 @@ public static class UiPreviewHotkeys
         if (!visible) return UiPreviewHotkey.None;
         return functionKey switch
         {
+            3 => UiPreviewHotkey.PreviousRow,
+            4 => UiPreviewHotkey.NextRow,
+            5 => UiPreviewHotkey.ResetDraft,
             6 => UiPreviewHotkey.Library,
             7 => UiPreviewHotkey.Profiles,
             8 => UiPreviewHotkey.Compatibility,
+            10 => UiPreviewHotkey.EditRow,
+            11 => UiPreviewHotkey.StageDraft,
             _ => UiPreviewHotkey.None
         };
     }

@@ -12,6 +12,7 @@ public sealed class UiPreviewState
     public UiPreviewPage Page { get; private set; }
     public bool CompatibilityPage => Page == UiPreviewPage.Compatibility;
     public int Offset { get; private set; }
+    public int FocusIndex { get; private set; }
 
     // Permit the launcher during initial boot scenes; never reopen after the
     // operator has opened the panel and the active scene subsequently changes.
@@ -28,7 +29,7 @@ public sealed class UiPreviewState
         activated = true;
         Visible = true;
         Page = UiPreviewPage.Library;
-        Offset = 0;
+        ResetPage();
     }
     public void Toggle()
     {
@@ -39,7 +40,7 @@ public sealed class UiPreviewState
     {
         Visible = false;
         Page = UiPreviewPage.Library;
-        Offset = 0;
+        ResetPage();
     }
     public void ShowCompatibility(bool value)
     {
@@ -49,15 +50,22 @@ public sealed class UiPreviewState
     {
         if (!Visible) return;
         Page = page;
-        Offset = 0;
+        ResetPage();
     }
     public void MovePage(int direction, int count, int pageSize)
     {
         if (!Visible || count < 0 || pageSize < 1 || (direction != 1 && direction != -1)) return;
         int last = count == 0 ? 0 : ((count - 1) / pageSize) * pageSize;
         Offset = Math.Max(0, Math.Min(last, Offset + direction * pageSize));
+        FocusIndex = Offset;
     }
-    public void ResetPage() => Offset = 0;
+    public void MoveFocus(int direction, int count, int pageSize)
+    {
+        if (!Visible || count <= 0 || pageSize < 1 || (direction != 1 && direction != -1)) return;
+        FocusIndex = Math.Max(0, Math.Min(count - 1, FocusIndex + direction));
+        Offset = FocusIndex / pageSize * pageSize;
+    }
+    public void ResetPage() { Offset = 0; FocusIndex = 0; }
     public void Dismiss()
     {
         Close();

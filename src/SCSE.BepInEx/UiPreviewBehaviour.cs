@@ -23,6 +23,8 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
     private int? loggedScene;
     private bool drew;
     private UiLibraryView? view;
+    private UiLibraryEditor? editor;
+    private string draftStatus = "";
     private UiPreviewPointer? pointer;
     private int pointerLogs;
     private bool pointerUnavailable, keyboardUnavailable;
@@ -34,13 +36,19 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
     {
         nav.ResetPage();
         view = null;
+        editor = null;
+        draftStatus = "";
         try
         {
             view = UiLibraryViewReader.ReadUserView("27471280");
+            editor = view.SchemaVersion == 2 ? new UiLibraryEditor(view) : null;
+            if (editor is null) draftStatus = "Publish a fresh view to enable draft editing.";
             viewStatus = $"Profile: {view.ActiveProfile}  |  Snapshot revision: {view.Revision}  |  {view.Packages.Length} packages";
         }
         catch (Exception e)
         {
+            view = null;
+            editor = null;
             viewStatus = "Library view unavailable — publish it with the standalone manager.";
             UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.view-unavailable: " + e.GetType().Name);
         }
@@ -122,14 +130,22 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
         if (evt is null || evt.type != EventType.KeyUp || evt.rawType != EventType.KeyUp) return;
         int functionKey = evt.keyCode switch
         {
+            KeyCode.F3 => 3,
+            KeyCode.F4 => 4,
+            KeyCode.F5 => 5,
             KeyCode.F6 => 6,
             KeyCode.F7 => 7,
             KeyCode.F8 => 8,
             KeyCode.F9 => 9,
+            KeyCode.F10 => 10,
+            KeyCode.F11 => 11,
             _ => 0
         };
         var action = UiPreviewHotkeys.Resolve(functionKey, nav.Visible, nav.Dismissed);
         if (action == UiPreviewHotkey.None) return;
+        bool edit = action is UiPreviewHotkey.PreviousRow or UiPreviewHotkey.NextRow or UiPreviewHotkey.ResetDraft
+            or UiPreviewHotkey.EditRow or UiPreviewHotkey.StageDraft;
+        if (edit && (editor is null || view is null || nav.CompatibilityPage)) return;
         evt.Use();
         pointer?.Cancel();
         UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.hotkey: F" + functionKey);
@@ -144,6 +160,11 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
             else UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.closed");
             return;
         }
+        if (edit)
+        {
+            EditDraft(nav, action);
+            return;
+        }
         ActivateControl(nav, action switch
         {
             UiPreviewHotkey.Library => UiPreviewControl.Library,
@@ -151,6 +172,42 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
             UiPreviewHotkey.Compatibility => UiPreviewControl.Compatibility,
             _ => UiPreviewControl.None
         });
+    }
+
+    [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
+    private void EditDraft(UiPreviewState nav, UiPreviewHotkey action)
+    {
+        if (editor is null || view is null || nav.CompatibilityPage) return;
+        int count = nav.Page == UiPreviewPage.Library ? view.Packages.Length : view.Profiles.Length;
+        try
+        {
+            switch (action)
+            {
+                case UiPreviewHotkey.PreviousRow: nav.MoveFocus(-1, count, 6); break;
+                case UiPreviewHotkey.NextRow: nav.MoveFocus(1, count, 6); break;
+                case UiPreviewHotkey.ResetDraft:
+                    editor.Reset();
+                    draftStatus = "Pending edits cleared.";
+                    break;
+                case UiPreviewHotkey.EditRow:
+                    if (nav.Page == UiPreviewPage.Library) editor.Toggle(nav.FocusIndex);
+                    else editor.ChooseProfile(nav.FocusIndex);
+                    draftStatus = editor.Target is not null ? "Proposed profile: " + editor.Target :
+                        $"Proposed selection: {editor.SelectedCount} packages";
+                    break;
+                case UiPreviewHotkey.StageDraft:
+                    var file = UiLibraryDraftStore.PublishUserDraft(editor.Draft(), view.BuildId);
+                    draftStatus = "Draft saved: " + file.Id;
+                    UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.draft-staged: " + file.Id);
+                    editor.Reset();
+                    break;
+            }
+        }
+        catch (Exception error)
+        {
+            draftStatus = error is InvalidDataException ? error.Message : "Draft operation failed; see log.";
+            UiPreviewLog.Sink?.LogWarning("scmm.ui-preview.draft-rejected: " + error.GetType().Name);
+        }
     }
 
     public void OnGUI()
@@ -227,7 +284,7 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
                 // Keep the default label style; canvas scaling provides readable sizing
                 // without mutating the global GUI skin.
                 GUI.Label(new Rect(x + 20, y + 13, 500, 34), "Sandcastle Mod Manager");
-                GUI.Label(new Rect(x + 20, y + 38, 710, 23), "Read-only library preview  |  Gameplay changes disabled");
+                GUI.Label(new Rect(x + 20, y + 38, 710, 23), "Offline draft editor  |  Gameplay changes disabled");
                 if (!keyboardUnavailable)
                     GUI.Label(new Rect(x + 20, y + 60, 710, 20), "F6 Library    F7 Profiles    F8 Compatibility    F9 Close");
                 if (GUI.Button(new Rect(x + w - 94, y + 20, 74, 30), "Close"))
@@ -253,14 +310,23 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
                     }
                 }
                 GUI.Label(new Rect(x + 20, y + 124, w - 40, 25), viewStatus);
-                int count = UiPreviewRenderer.DrawContent(nav, view, x, y, w);
+                int count = UiPreviewRenderer.DrawContent(nav, view, editor, x, y, w);
                 if (count > 6)
                 {
-                    if (GUI.Button(new Rect(x + 20, y + 354, 86, 29), "Previous")) nav.MovePage(-1, count, 6);
-                    GUI.Label(new Rect(x + 116, y + 354, 180, 29), $"{nav.Offset + 1}-{Math.Min(count, nav.Offset + 6)} of {count}");
-                    if (GUI.Button(new Rect(x + 302, y + 354, 86, 29), "Next")) nav.MovePage(1, count, 6);
+                    if (GUI.Button(new Rect(x + 20, y + 330, 86, 29), "Previous")) nav.MovePage(-1, count, 6);
+                    GUI.Label(new Rect(x + 116, y + 330, 180, 29), $"{nav.Offset + 1}-{Math.Min(count, nav.Offset + 6)} of {count}");
+                    if (GUI.Button(new Rect(x + 302, y + 330, 86, 29), "Next")) nav.MovePage(1, count, 6);
                 }
-                GUI.Label(new Rect(x + 20, y + h - 42, 470, 26), "Selected = offline profile selection, not a loaded mod.");
+                if (editor is not null && !nav.CompatibilityPage)
+                {
+                    GUI.Label(new Rect(x + 20, y + 360, w - 40, 20),
+                        "F3/F4 Select row    F10 Edit    F11 Stage draft    F5 Reset");
+                    GUI.Label(new Rect(x + 20, y + 380, w - 40, 20),
+                        editor.Dirty ? "Unsaved edits — F11 stages, offline review required." : "No unstaged edits.");
+                }
+                string status = draftStatus.Length > 78 ? draftStatus.Substring(0,75) + "..." : draftStatus;
+                GUI.Label(new Rect(x + 20, y + h - 38, 575, 24),
+                    status.Length == 0 ? "Drafts are offline proposals, not loaded mods." : status);
                 if (GUI.Button(new Rect(x + w - 158, y + h - 43, 138, 29), "Hide for launch"))
                 {
                     nav.Dismiss();
@@ -292,7 +358,7 @@ internal static class UiPreviewRenderer
         GUI.color = Color.white;
     }
 
-    internal static int DrawContent(UiPreviewState nav, UiLibraryView? view, float x, float y, float w)
+    internal static int DrawContent(UiPreviewState nav, UiLibraryView? view, UiLibraryEditor? editor, float x, float y, float w)
     {
         if (nav.Page == UiPreviewPage.Compatibility)
         {
@@ -300,14 +366,14 @@ internal static class UiPreviewRenderer
                 "Steam build: 27471280 (observed match)",
                 "Reviewed loader: BepInEx " + DiagnosticContract.ObservedLoaderBuild,
                 "SCSE / SCMM: " + SdkInfo.ProductVersion + "   |   SDK API: " + SdkInfo.ApiVersion,
-                view is null ? "Offline dependency plan: unavailable" : (view.PlanValid ? "Offline dependency plan: valid" : "Offline dependency plan: blocked"),
+                view is null ? "Published offline plan: unavailable" : (view.PlanValid ? "Published offline plan: valid (pending edits not included)" : "Published offline plan: blocked"),
                 "Runtime hooks and mod installation: disabled"
             };
             for (int i = 0; i < lines.Length; i++) GUI.Label(new Rect(x + 20, y + 152 + i * 22, w - 40, 22), lines[i]);
             if (view is not null)
             {
                 var items = view.PlanValid ? view.LoadOrder : view.Errors;
-                string title = view.PlanValid ? "Offline load order:" : "Offline plan issues:";
+                string title = view.PlanValid ? "Published load order:" : "Published plan issues:";
                 GUI.Label(new Rect(x + 20, y + 270, w - 40, 22), title);
                 for (int i = 0; i < Math.Min(items.Length, 3); i++)
                 {
@@ -333,10 +399,12 @@ internal static class UiPreviewRenderer
             for (int i = nav.Offset; i < Math.Min(nav.Offset + 6, count); i++)
             {
                 var p = view.Packages[i];
-                float row = y + 182 + (i - nav.Offset) * 27;
-                GUI.Label(new Rect(x + 20, row, 345, 25), p.Id);
+                float row = y + 182 + (i - nav.Offset) * 24;
+                GUI.Label(new Rect(x + 20, row, 345, 25), (editor is not null && nav.FocusIndex == i ? "> " : "  ") + p.Id);
                 GUI.Label(new Rect(x + 380, row, 150, 25), p.Version);
-                GUI.Label(new Rect(x + 535, row, 180, 25), p.Selected ? "Selected (offline)" : "Disabled");
+                bool selected = editor?.Selected(p.Hash) ?? p.Selected;
+                GUI.Label(new Rect(x + 535, row, 180, 25), selected != p.Selected ?
+                    (selected ? "Draft: enable" : "Draft: disable") : (selected ? "Selected (offline)" : "Disabled"));
             }
             return count;
         }
@@ -344,8 +412,8 @@ internal static class UiPreviewRenderer
         for (int i = nav.Offset; i < Math.Min(nav.Offset + 6, n); i++)
         {
             var p = view.Profiles[i];
-            GUI.Label(new Rect(x + 20, y + 156 + (i - nav.Offset) * 30, w - 40, 27),
-                p.Name + "    |    " + p.SelectedCount + " selected" + (p.Active ? "    |    Active profile" : ""));
+            GUI.Label(new Rect(x + 20, y + 156 + (i - nav.Offset) * 26, w - 40, 27),
+                (editor is not null && nav.FocusIndex == i ? "> " : "  ") + p.Name + "    |    " + p.SelectedCount + " selected" + (p.Active ? "    |    Active profile" : "") + (editor?.Target == p.Name ? "    |    Draft switch" : ""));
         }
         return n;
     }

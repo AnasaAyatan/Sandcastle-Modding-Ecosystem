@@ -120,7 +120,10 @@ internal static class UiInteropTests
                 Check(UiPreviewHotkeys.Resolve(key, false, false) == UiPreviewHotkey.None);
             foreach (int key in new[] { 6, 7, 8, 9 })
                 Check(UiPreviewHotkeys.Resolve(key, true, true) == UiPreviewHotkey.None);
-            Check(UiPreviewHotkeys.Resolve(5, true, false) == UiPreviewHotkey.None);
+            Check(UiPreviewHotkeys.Resolve(12, true, false) == UiPreviewHotkey.None);
+            Check(UiPreviewHotkeys.Resolve(10, true, false) == UiPreviewHotkey.EditRow);
+            Check(UiPreviewHotkeys.Resolve(11, true, false) == UiPreviewHotkey.StageDraft);
+            Check(UiPreviewHotkeys.Resolve(11, false, false) == UiPreviewHotkey.None);
         });
         test("UI preview toggle reopens and respects permanent dismissal", () =>
         {
@@ -136,6 +139,47 @@ internal static class UiInteropTests
             state.Toggle();
             Check(state.Dismissed && !state.Visible);
         });
+        test("UI draft row focus follows paging and resets when changing tabs", () =>
+        {
+            var state = new UiPreviewState();
+            state.Open();
+            for (int i=0;i<7;i++) state.MoveFocus(1, 9, 6);
+            Check(state.FocusIndex == 7 && state.Offset == 6);
+            state.SelectPage(UiPreviewPage.Profiles);
+            Check(state.FocusIndex == 0 && state.Offset == 0);
+        });
+        test("UI editor keeps draft selection separate from profile switching", () =>
+        {
+            var view = Sample() with { SchemaVersion = 2, VaultKey = new string('B', 64) };
+            var editor = new UiLibraryEditor(view);
+            editor.Toggle(0);
+            Check(editor.Dirty && !editor.Selected(view.Packages[0].Hash) && view.Packages[0].Selected);
+            Reject(() => editor.ChooseProfile(1));
+            Check(editor.Draft().SelectedHashes.Length == 0);
+            editor.Reset();
+            editor.ChooseProfile(1);
+            Check(editor.Draft().Kind == "switch-profile" && editor.Target == "vanilla");
+            Reject(() => editor.Toggle(0));
+            editor.Reset();
+            Check(!editor.Dirty);
+        });
+        test("UI draft store verifies source view, unique IDs and bounded schema", () => Fixture(root =>
+        {
+            var folder = Path.Combine(root,"view");
+            var view = Sample() with { SchemaVersion = 2, VaultKey = new string('B',64) };
+            UiLibraryExporter.Publish(folder,view);
+            var editor = new UiLibraryEditor(view);
+            editor.Toggle(0);
+            var draft = editor.Draft();
+            var file = UiLibraryDraftStore.Publish(folder,draft,view.BuildId);
+            Check(UiLibraryDraftStore.Read(folder,file.Id).Sha256 == file.Sha256);
+            var next = UiLibraryDraftStore.Publish(folder,draft,view.BuildId);
+            Check(next.Id != file.Id);
+            Reject(() => UiLibraryDraftStore.Read(folder,"../x"));
+            Reject(() => UiLibraryDraftStore.Validate(draft with { SelectedHashes = new[] { "not-a-hash" } }));
+            UiLibraryExporter.Publish(folder,view with { Revision = 2 });
+            Reject(() => UiLibraryDraftStore.Publish(folder,draft,view.BuildId));
+        }));
         test("UI view parses bounded offline package and profile metadata", () =>
         {
             var result = UiLibraryViewReader.Parse(JsonSerializer.SerializeToUtf8Bytes(Sample()), "27471280");

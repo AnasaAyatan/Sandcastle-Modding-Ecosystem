@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Sandcastle.Mods.Sdk;
 
@@ -10,7 +12,8 @@ public sealed record UiLibraryPackage(string Hash, string Id, string Version, bo
 public sealed record UiLibraryProfile(string Name, int SelectedCount, bool Active);
 public sealed record UiLibraryView(int SchemaVersion, string BuildId, string ApiVersion, long Revision,
     string ActiveProfile, UiLibraryPackage[] Packages, UiLibraryProfile[] Profiles,
-    bool PlanValid, string[] LoadOrder, string[] Errors, bool RuntimeEnabled);
+    bool PlanValid, string[] LoadOrder, string[] Errors, bool RuntimeEnabled,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? VaultKey = null);
 
 public static class UiLibraryViewReader
 {
@@ -68,7 +71,7 @@ public static class UiLibraryViewReader
         return Parse(ReadRegular(Path.Combine(root, FileName), MaxBytes), expectedBuild);
     }
 
-    private static void Fields(JsonElement obj, params string[] names)
+    internal static void Fields(JsonElement obj, params string[] names)
     {
         if (obj.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Expected UI view object.");
         var required = new HashSet<string>(names, StringComparer.Ordinal);
@@ -77,7 +80,7 @@ public static class UiLibraryViewReader
         if (required.Count != 0) throw new InvalidDataException("Missing UI view field.");
     }
 
-    private static string Text(JsonElement value, int max)
+    internal static string Text(JsonElement value, int max)
     {
         if (value.ValueKind != JsonValueKind.String) throw new InvalidDataException("Expected UI view text.");
         var text = value.GetString()!;
@@ -86,24 +89,32 @@ public static class UiLibraryViewReader
         return text;
     }
 
-    private static JsonElement.ArrayEnumerator Array(JsonElement root, int max)
+    internal static JsonElement.ArrayEnumerator Array(JsonElement root, int max)
     {
         if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() > max)
             throw new InvalidDataException("Invalid UI view list.");
         return root.EnumerateArray();
     }
 
+    public static string Digest(UiLibraryView view) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(view)));
+
     public static UiLibraryView Parse(byte[] bytes, string expectedBuild)
     {
         if (bytes.Length == 0 || bytes.Length > MaxBytes) throw new InvalidDataException("UI view size invalid.");
         using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 8 });
         var r = doc.RootElement;
-        Fields(r, "SchemaVersion","BuildId","ApiVersion","Revision","ActiveProfile","Packages","Profiles","PlanValid","LoadOrder","Errors","RuntimeEnabled");
+        int schema = r.GetProperty("SchemaVersion").GetInt32();
+        var fields = new[] {"SchemaVersion","BuildId","ApiVersion","Revision","ActiveProfile","Packages","Profiles","PlanValid","LoadOrder","Errors","RuntimeEnabled"};
+        Fields(r, schema == 2 ? fields.Append("VaultKey").ToArray() : fields);
+        string? vaultKey = schema == 2 ? Text(r.GetProperty("VaultKey"),64) : null;
+        if (schema != 1 && schema != 2 || vaultKey is not null && !Hash.IsMatch(vaultKey))
+            throw new InvalidDataException("Invalid UI view schema or vault key.");
         var build = Text(r.GetProperty("BuildId"),20);
         var api = Text(r.GetProperty("ApiVersion"),32);
         var active = Text(r.GetProperty("ActiveProfile"),48);
         long revision = r.GetProperty("Revision").GetInt64();
-        if (r.GetProperty("SchemaVersion").GetInt32() != 1 || !Build.IsMatch(build) ||
+        if (!Build.IsMatch(build) ||
             (expectedBuild.Length > 0 && build != expectedBuild) || api != SdkInfo.ApiVersion ||
             !Profile.IsMatch(active) || revision < 0 || r.GetProperty("RuntimeEnabled").GetBoolean())
             throw new InvalidDataException("UI view version, build, or safety metadata invalid.");
@@ -141,6 +152,6 @@ public static class UiLibraryViewReader
             !order.ToHashSet(StringComparer.Ordinal).SetEquals(selected)) ||
             !valid && (order.Length!=0 || errors.Length==0))
             throw new InvalidDataException("Inconsistent UI view plan.");
-        return new(1,build,api,revision,active,packages.ToArray(),profiles.ToArray(),valid,order,errors,false);
+        return new(schema,build,api,revision,active,packages.ToArray(),profiles.ToArray(),valid,order,errors,false,vaultKey);
     }
 }

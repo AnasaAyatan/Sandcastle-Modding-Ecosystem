@@ -217,3 +217,48 @@ an unavailable wrapper does not disable the native GUI.Button launcher.
 Actual interop compilation and focused game input behavior still require
 verification. This remains a developer-only, title-menu test, not a
 verified native title-only lifecycle gate; no gameplay mods are enabled.
+
+
+### Trial 008: keyboard success; offline edit drafts
+
+Reported runtime logs confirm opening and closing via F9 and selecting all
+three pages via F6/F7/F8. The screenshots confirm readable library rendering
+and aligned headings. Mouse navigation has not been demonstrated; the log
+has no pointer activation records. Post-trial inventory recovery and
+non-log save comparison must be completed before the next live trial.
+
+The next preview is an editable, in-memory draft rather than a live vault
+writer. Export a new schema-2 view of a known offline vault (schema 1 remains
+readable). The view contains a digest of the normalized vault path, not the
+path itself. The editor changes the active profile selection or proposes
+switching to an existing profile, but cannot combine the two operations
+in one draft. F3/F4 select a row, F10 edits, F5 discards pending edits,
+F11 writes a uniquely named bounded JSON proposal into the recognized
+AppData view folder. Closing/reopening or refreshing discards unstaged
+changes. A saved proposal is immutable and retained for review.
+Compatibility shows the published plan, not a result calculated from
+unstaged edits. F6/F7/F8/F9 remain available.
+
+The game adapter never opens the vault, installs assets, starts another
+process or writes game/saved-world files. A draft is not executable or
+authorization. Offline review and apply recompute its source view under
+the existing exclusive vault lock. A stale revision, different vault,
+different build, absent package or mismatched profile is rejected. A
+dependency-invalid proposal can be reviewed but never applied. The CLI
+requires the reviewed draft digest, explicit confirmation flag, and the
+game closed before committing a validated change atomically. Existing
+vault rollback remains available. This is not live mod activation;
+in-game settings editing and native mouse controls remain separate work.
+
+Example, after a successful trial and recovery:
+
+```powershell
+dotnet run --project src/SCMM.Cli -c Release --no-build -- vault-review-ui-draft "$vault" 27471280 "$id"
+# Review must return a valid plan; copy its exact Sha256 before applying.
+dotnet run --project src/SCMM.Cli -c Release --no-build -- vault-apply-ui-draft "$vault" 27471280 "$id" "$digest" --confirm-offline
+dotnet run --project src/SCMM.Cli -c Release --no-build -- vault-export-ui-view "$vault" 27471280
+```
+
+A different published vault requires a new draft, and apply invalidates
+other drafts from the previous revision. No background worker automatically
+applies drafts. Avoid sharing the AppData view/draft directory publicly.
