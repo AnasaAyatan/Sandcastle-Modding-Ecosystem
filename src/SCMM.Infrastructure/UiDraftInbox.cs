@@ -22,7 +22,7 @@ public sealed class UiDraftInbox
         var processes = System.Diagnostics.Process.GetProcessesByName("Sandcastle");
         try
         {
-            if (processes.Length != 0) throw new InvalidDataException("Close Sandcastle before applying an offline draft or publishing a view.");
+            if (processes.Length != 0) throw new InvalidDataException("Close Sandcastle before this offline operation.");
         }
         finally { foreach (var process in processes) process.Dispose(); }
     }

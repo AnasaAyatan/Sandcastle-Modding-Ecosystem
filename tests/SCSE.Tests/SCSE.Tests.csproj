@@ -3,5 +3,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/SCSE.Core/SCSE.Core.csproj" />
     <ProjectReference Include="../../src/SCMM.Infrastructure/SCMM.Infrastructure.csproj" />
+    <ProjectReference Include="../../examples/managed/SCSE.Example.Managed.csproj" />
   </ItemGroup>
 </Project>

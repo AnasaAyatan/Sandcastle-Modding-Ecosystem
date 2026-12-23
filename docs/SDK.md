@@ -42,3 +42,12 @@ manifests and user-selected profile. The diagnostic-only adapter in Phase 5 can 
 discovery/activation of trusted third-party assemblies and save-backed validation
 are not implemented in this phase. Do not designate any build as runtime-supported
 yet.
+
+## Managed developer exercise (next SDK milestone)
+
+The original instance simulator is now also used by an actual, explicit
+offline managed assembly exercise. See [managed mods](MANAGED-MODS.md)
+for the new package descriptor, original source examples, configuration
+interface, exact review digest and execution restrictions. This exercise
+does not run inside Sandcastle and is not a security sandbox. Native game
+capabilities and loader CLR integration remain separate.

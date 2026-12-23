@@ -34,7 +34,8 @@ public sealed class SimulationReport
 /// </summary>
 public static class LifecycleSimulator
 {
-    public static SimulationReport Run(LoadPlan plan, IReadOnlyDictionary<string, IModPlugin> plugins)
+    public static SimulationReport Run(LoadPlan plan, IReadOnlyDictionary<string, IModPlugin> plugins,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? settings = null)
     {
         if (plan is null) throw new ArgumentNullException(nameof(plan));
         if (plugins is null) throw new ArgumentNullException(nameof(plugins));
@@ -71,7 +72,7 @@ public static class LifecycleSimulator
                 events.Add(new LifecycleEvent(id, "initialize", "begin"));
                 try
                 {
-                    selected[id].Initialize(new Context(id, events));
+                    selected[id].Initialize(new Context(id, events, settings is not null && settings.TryGetValue(id, out var values) ? values : null));
                     events.Add(new LifecycleEvent(id, "initialize", "complete"));
                 }
                 catch (Exception e)
@@ -112,13 +113,21 @@ public static class LifecycleSimulator
         return new SimulationReport(events, errors);
     }
 
-    private sealed class Context : IModContext
+    private sealed class Context : IModConfigurationContext
     {
         private readonly List<LifecycleEvent> _events;
         private int _logCount;
         public string ModId { get; }
         public string ApiVersion => SdkInfo.ApiVersion;
-        public Context(string id, List<LifecycleEvent> events) { ModId = id; _events = events; }
+        private readonly IReadOnlyDictionary<string, string> _settings;
+        public Context(string id, List<LifecycleEvent> events, IReadOnlyDictionary<string, string>? values)
+        {
+            ModId = id;
+            _events = events;
+            _settings = values is null ? new Dictionary<string, string>(StringComparer.Ordinal) :
+                values.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+        }
+        public bool TryGetSetting(string key, out string? value) => _settings.TryGetValue(key, out value);
 
         public void Log(ModLogLevel level, string message)
         {

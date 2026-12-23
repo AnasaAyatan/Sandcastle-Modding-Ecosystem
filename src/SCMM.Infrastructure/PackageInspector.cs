@@ -33,14 +33,20 @@ public static class PackageInspector
 
     public static PackageInfo Inspect(string path, string expectedHash)
     {
-        expectedHash = NormalizeHash(expectedHash);
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return Inspect(stream, expectedHash);
+    }
+
+    internal static PackageInfo Inspect(Stream stream, string expectedHash)
+    {
+        expectedHash = NormalizeHash(expectedHash);
+        stream.Position = 0;
         if (stream.Length == 0 || stream.Length > MaxArchive) throw new InvalidDataException("Invalid package archive size.");
         var actualHash = Convert.ToHexString(SHA256.HashData(stream));
         if (!string.Equals(actualHash, expectedHash, StringComparison.Ordinal))
             throw new InvalidDataException("Package SHA-256 mismatch.");
         stream.Position = 0;
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
         if (zip.Entries.Count == 0 || zip.Entries.Count > MaxEntries)
             throw new InvalidDataException("Invalid archive entry count.");
 

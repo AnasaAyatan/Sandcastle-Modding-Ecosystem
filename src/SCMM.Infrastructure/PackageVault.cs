@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 using Sandcastle.Mods.Core;
 using Sandcastle.Mods.Sdk;
+using Sandcastle.Mods.ManagedHost;
 
 namespace Sandcastle.Mods.Infrastructure;
 
@@ -368,6 +369,50 @@ public sealed class PackageVault
         return new(current.Revision, apply ? checked(current.Revision + 1) : current.Revision,
             current.ActiveProfile,target.Name,draft.Kind,selected,plan.IsValid,
             plan.Order.ToArray(),plan.Errors.ToArray(),apply,false);
+    }
+
+    internal PreparedManagedExercise CaptureManagedExercise(string build)
+    {
+        using var guard = Lock();
+        var current = ReadState(_state);
+        if (current.Enabled.Length is < 1 or > ManagedPlugins.MaxPlugins)
+            throw new InvalidDataException("Select 1–32 explicitly trusted managed packages in a dedicated offline profile.");
+        var packages = new List<ManagedPackage>();
+        long bytes = 0;
+        foreach (var hash in current.Enabled)
+        {
+            string path = ArchivePath(hash);
+            RequireRegular(path);
+            var package = ManagedPackageReader.Read(path, hash);
+            bytes += package.Bytes.Length;
+            if (bytes > 32 * 1024 * 1024) throw new InvalidDataException("Managed assembly set exceeds 32 MiB.");
+            packages.Add(package);
+        }
+        var plan = DependencyPlanner.Plan(packages.Select(p => p.Package.Manifest), build, SdkInfo.ApiVersion);
+        RequireValid(plan);
+        var items = new List<ManagedRunItem>();
+        var code = new List<ManagedCode>();
+        foreach (var id in plan.Order)
+        {
+            var p = packages.Single(p => p.Package.Manifest.Id == id);
+            var settings = EffectiveValues(current.Active, p.Package).OrderBy(s => s.Definition.Key, StringComparer.Ordinal)
+                .ToDictionary(s => s.Definition.Key, s => s.Value, StringComparer.Ordinal);
+            items.Add(new(id, p.Package.Manifest.Version, p.Package.ArchiveSha256, p.Assembly,
+                ManagedExercise.Digest(settings)));
+            code.Add(new(id, p.Assembly.EntryType, p.Bytes, settings));
+        }
+        // Bind review to the exact host build, active profile, package bytes,
+        // configuration, order and selected vault. This conveys no game authority.
+        var hostHashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var assembly in new[] { typeof(ManagedPlugins).Assembly, typeof(PackageVault).Assembly,
+            typeof(DependencyPlanner).Assembly, typeof(SdkInfo).Assembly })
+        {
+            using var host = File.OpenRead(assembly.Location);
+            hostHashes.Add(assembly.GetName().Name!, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(host)));
+        }
+        var review = new ManagedRunPlan(build, SdkInfo.ApiVersion, SdkInfo.ProductVersion, UiVaultKey(),
+            current.ActiveProfile, current.Revision, Environment.Version.ToString(), hostHashes, items.ToArray());
+        return new(new(ManagedExercise.Digest(review), review), plan, code.ToArray());
     }
 
     public SavePlanContext CaptureSavePlan(string build, long? expectedRevision = null)

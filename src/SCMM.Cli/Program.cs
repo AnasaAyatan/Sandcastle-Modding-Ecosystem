@@ -93,6 +93,18 @@ try
                 RuntimeEnabled = false, Mode = "read-only-view" }, new JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
+        case ["managed-review", var root, var build]:
+        {
+            Console.WriteLine(JsonSerializer.Serialize(ManagedExercise.Review(root, build),
+                new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["managed-exercise", var root, var build, var digest, "--confirm-trusted-code"]:
+        {
+            var result = ManagedExercise.Run(root, build, digest);
+            Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
+            return result.Lifecycle.Succeeded ? 0 : 2;
+        }
         case ["vault-list-ui-drafts"]:
         {
             Console.WriteLine(JsonSerializer.Serialize(new { Ids = UiDraftInbox.ForCurrentUser().List(), RuntimeEnabled = false },
@@ -411,6 +423,8 @@ try
             Console.WriteLine("vault-install <vault-directory> <zip> <sha256>");
             Console.WriteLine("vault-list <vault-directory>");
             Console.WriteLine("vault-export-ui-view <vault-directory> <steam-build-id>");
+            Console.WriteLine("managed-review <vault-directory> <steam-build-id>");
+            Console.WriteLine("managed-exercise <vault-directory> <steam-build-id> <reviewed-sha256> --confirm-trusted-code");
             Console.WriteLine("vault-list-ui-drafts");
             Console.WriteLine("vault-review-ui-draft <vault-directory> <steam-build-id> <draft-id>");
             Console.WriteLine("vault-apply-ui-draft <vault-directory> <steam-build-id> <draft-id> <reviewed-sha256> --confirm-offline");
@@ -464,7 +478,8 @@ try
 catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
     ex is JsonException || ex is InvalidOperationException || ex is KeyNotFoundException ||
     ex is FormatException || ex is ArgumentException || ex is CryptographicException ||
-    ex is HttpRequestException || ex is OperationCanceledException)
+    ex is HttpRequestException || ex is OperationCanceledException || ex is BadImageFormatException ||
+    ex is TypeLoadException || ex is MissingMethodException || ex is System.Reflection.ReflectionTypeLoadException)
 {
     Console.Error.WriteLine($"ERROR: {ex.Message}");
     return 2;

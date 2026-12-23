@@ -9,6 +9,14 @@ One independent project and one future mod distribution containing two coordinat
 
 This source milestone implements a strict mod manifest reader, deterministic dependency and conflict planner, offline compatibility catalog/audit comparison, CLI, draft SDK contracts, trusted-instance lifecycle simulation, explicit mod profiles, a content-addressed offline ZIP package vault, signed compatibility catalog verification, rollback-resistant local caching, an explicit bounded HTTPS metadata downloader, and executable regression tests. Subsequent developer trials exercised BepInEx 794, the diagnostic plugin, and an F9 in-game preview with keyboard navigation. New proposal workflows support offline review and explicit application via the CLI or the desktop draft inbox; trial verification is still required. See [in-game UI](docs/IN-GAME-UI.md). Phase 5 adds a read-only current-installation probe and the source for a diagnostic-only BepInEx 6 IL2CPP adapter. No game hooks or mods are activated. The optional adapter has been compiled against a real loader locally, but remains pending isolated runtime validation. Phases 5.1–5.2 add local staging and a persistent synthetic deployment/rollback laboratory. Phases 6–10 add a Windows standalone interface with automated verification, named profiles, and explicit atomic version replacement and validated, per-profile configuration, verified save-folder snapshots and recovery to fresh offline folders, and runtime-evidence correlation; game events, public deployment, live save integration and production update publishing remain future work. No proprietary game files are included.
 
+## Managed SCSE developer exercise
+
+The toolkit now includes an explicit offline managed-plugin host using
+real local DLLs, verified package review, dependency-ordered lifecycle
+and validated configuration. It is not a sandbox or a live game loader.
+See [managed mods and instructions](docs/MANAGED-MODS.md). Run only original
+or independently trusted code while Sandcastle is closed.
+
 ## Standalone SCMM preview
 
 ```powershell

@@ -17,6 +17,13 @@ public interface IModContext
     void Log(ModLogLevel level, string message);
 }
 
+/// <summary>Optional immutable configuration capability. Values have already
+/// been validated by the host; unknown keys are not supplied.</summary>
+public interface IModConfigurationContext : IModContext
+{
+    bool TryGetSetting(string key, out string? value);
+}
+
 /// <summary>
 /// Draft lifecycle for trusted plugin instances. Stop must tolerate partial initialization,
 /// including an exception during Initialize or Start. No live game calls are supported yet.

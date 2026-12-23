@@ -24,6 +24,9 @@ jobs:
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Exercise-OfflineVault.ps1
       - shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Publish-UiDemoView.ps1
+      - name: Build and review original managed sample packages without activation
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Exercise-ManagedMods.ps1 -PrepareOnly
       - shell: pwsh
         run: dotnet run --project src/SCMM.Cli/SCMM.Cli.csproj -c Release --no-build -- catalog-demo local/ci-catalog-demo compatibility/builds.json
       - run: dotnet build src/SCMM.Desktop/SCMM.Desktop.csproj -c Release
@@ -46,6 +49,8 @@ jobs:
           if ($errors.Count -ne 0) { $errors | Format-List | Out-String | Write-Host; throw "UI preview preparation parse errors." }
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) "scripts/Invoke-UiTrial.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -ne 0) { $errors | Format-List | Out-String | Write-Host; throw "UI trial workflow parse errors." }
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) "scripts/Exercise-ManagedMods.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -ne 0) { $errors | Format-List | Out-String | Write-Host; throw "Managed sample workflow parse errors." }
 
   runtime-preparation-guards:
     runs-on: windows-latest
