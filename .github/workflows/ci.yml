@@ -6,6 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
+  vortex-extension:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/vortex/extension.test.js
   offline-core:
     runs-on: windows-latest
     steps:

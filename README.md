@@ -33,6 +33,13 @@ developer validation through BepInEx; it does not load external packages.
 See [managed mods and instructions](docs/MANAGED-MODS.md). Run only original
 or independently trusted code while Sandcastle is closed.
 
+## Optional Vortex support candidate
+
+See [Vortex integration](docs/VORTEX.md) for the separate, locally built game
+extension, exact-loader dependency and deployment/purge acceptance test. The
+main combined framework archive is unchanged. Native Vortex deployment is
+pending a live Windows trial.
+
 ## Standalone SCMM preview
 
 ```powershell
