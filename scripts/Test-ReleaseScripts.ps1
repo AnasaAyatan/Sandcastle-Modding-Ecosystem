@@ -1,0 +1,60 @@
+# Windows PowerShell regression checks. Fake publish output is used solely to
+# exercise the ZIP layout; no real game, loader, mod loading or publication.
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+$root=Split-Path -Parent $PSScriptRoot
+foreach ($file in @('Test-ReleaseCandidate.ps1','New-ReleaseCandidate.ps1','Install-ReleaseCandidate.ps1','Invoke-UiTrial.ps1','Prepare-UiPreview.ps1','Exercise-ManagedMods.ps1')) {
+    $tokens=$null; $errors=$null
+    $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
+    if ($errors.Count -ne 0) { throw "Parse error in $file : $errors" }
+    $defs=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst]},$true)
+    foreach($def in $defs) {
+        if (Get-Alias -Name $def.Name -ErrorAction SilentlyContinue) { throw "Alias shadows function $($def.Name) in $file" }
+    }
+    Write-Host "[PASS] $file parses and no function aliases collide"
+}
+$temp=Join-Path ([IO.Path]::GetTempPath()) ('scmm-package-layout-'+[guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $temp | Out-Null
+try {
+    $prep=Join-Path $temp 'prep'
+    $adapter=Join-Path $prep 'stage/diagnostic/BepInEx/plugins/SCSE'
+    New-Item -ItemType Directory -Path $adapter -Force | Out-Null
+    foreach ($name in @('SCSE.BepInEx.dll','SCSE.Runtime.dll','SCSE.Sdk.dll')) {
+        Set-Content -LiteralPath (Join-Path $adapter $name) -Value 'synthetic fixture, not executable'
+    }
+
+    # The builder invokes the real dotnet executable normally. In this isolated
+    # test only, a function provides inert fixture outputs for publish.
+    function dotnet {
+        $global:LASTEXITCODE=0
+        if ($args[0] -eq 'build' -or $args[0] -eq 'run') { return }
+        if ($args[0] -ne 'publish') { throw 'Unexpected mock dotnet command.' }
+        $outIndex=[Array]::IndexOf($args,'-o')
+        if ($outIndex -lt 0 -or $outIndex+1 -ge $args.Count) { throw 'Missing output directory.' }
+        $output=[string]$args[$outIndex+1]
+        if (![IO.Path]::GetFullPath($output).StartsWith($temp+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Mock publish must remain under temporary fixture root.'
+        }
+        $name=if ($args[1] -eq 'src/SCMM.Desktop') {'SCMM.Desktop'} elseif ($args[1] -eq 'src/SCMM.Cli') {'SCMM.Cli'} else {throw 'Unexpected project.'}
+        foreach($ext in @('exe','dll','runtimeconfig.json')) {
+            Set-Content -LiteralPath (Join-Path $output ($name+'.'+$ext)) -Value 'synthetic fixture, not executable'
+        }
+    }
+
+    $dest=Join-Path $temp 'out'
+    & (Join-Path $PSScriptRoot 'New-ReleaseCandidate.ps1') -Preparation $prep -Destination $dest
+    $zip=Join-Path $dest 'Sandcastle-Modding-Ecosystem-v0.10.0-candidate.zip'
+    $expanded=Join-Path $temp 'expanded'
+    Expand-Archive -LiteralPath $zip -DestinationPath $expanded
+    $package=Join-Path $expanded 'Sandcastle-Modding-Ecosystem'
+    $manifest=Join-Path $package 'SHA256SUMS.txt'
+    foreach($line in Get-Content -LiteralPath $manifest) {
+        if ($line -notmatch '^([A-F0-9]{64})  (.+)$') { throw 'Invalid checksum record.' }
+        $hash=$Matches[1]; $relative=$Matches[2]
+        if ((Get-FileHash -LiteralPath (Join-Path $package $relative) -Algorithm SHA256).Hash -ne $hash) { throw "ZIP checksum mismatch: $relative" }
+    }
+    foreach ($name in @('adapter/SCSE.BepInEx.dll','manager/SCMM.Desktop.exe','cli/SCMM.Cli.dll','sdk/SCSE.Sdk.dll','compatibility/builds.json','README.md','Install.ps1','SHA256SUMS.txt')) {
+        if (!(Test-Path -LiteralPath (Join-Path $package $name) -PathType Leaf)) { throw "ZIP layout missing: $name" }
+    }
+    Write-Host '[PASS] synthetic release ZIP contains expected layout and matching hashes'
+} finally { Remove-Item -LiteralPath $temp -Recurse -Force }

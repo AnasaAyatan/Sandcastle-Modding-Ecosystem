@@ -13,7 +13,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'RuntimePreparation.Paths.ps1')
-function Cli {
+function Invoke-SCMMCandidateCli {
     & dotnet run --project src/SCMM.Cli -c Release --no-build -- @args
     if ($LASTEXITCODE -ne 0) { throw "SCMM failed: $($args[0])" }
 }
@@ -25,8 +25,8 @@ function Assert-Closed {
     if (Get-Process Sandcastle -ErrorAction SilentlyContinue) { throw 'Close Sandcastle first.' }
 }
 function Compare-Saves([string]$Before,[string]$After) {
-    Cli save-verify "$Before"
-    Cli save-verify "$After"
+    Invoke-SCMMCandidateCli save-verify "$Before"
+    Invoke-SCMMCandidateCli save-verify "$After"
     $a=Get-Content -LiteralPath (Join-Path $Before 'scmm-save.json') -Raw | ConvertFrom-Json
     $b=Get-Content -LiteralPath (Join-Path $After 'scmm-save.json') -Raw | ConvertFrom-Json
     $af=@($a.files | Where-Object {$_.path -cnotin @('Player.log','Player-prev.log')} | ForEach-Object {"$($_.path)|$($_.sha256)|$($_.bytes)"} | Sort-Object -CaseSensitive)
@@ -47,7 +47,7 @@ try {
         $plan=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
         if ($plan.SessionName -cne $SessionName) { throw 'Trial receipt mismatch.' }
         Run-Script 'Invoke-UiTrial.ps1' @('-Action','Finish','-SessionName',$SessionName,'-Preparation',$plan.Preparation,'-Vault',$plan.Vault,'-ReleaseRuntime','-GameDirectory',$plan.GameDirectory,'-SaveDirectory',$plan.SaveDirectory,'-BackupParent',$plan.BackupParent)
-        Cli managed-deactivate
+        Invoke-SCMMCandidateCli managed-deactivate
         $release=Join-Path $local ('release-candidate-'+[guid]::NewGuid().ToString('N'))
         Run-Script 'New-ReleaseCandidate.ps1' @('-Preparation',$plan.Preparation,'-Destination',$release)
         Write-Host "COMBINED RELEASE CANDIDATE: $release" -ForegroundColor Green
@@ -79,12 +79,12 @@ try {
         $old | Format-List
         $baseline=Join-Path $BackupParent ('scmm-save-'+$old.Name)
         if (!(Test-Path -LiteralPath $baseline)) { throw "No matching previous save backup: $baseline. Inspect before recovery." }
-        Cli save-verify "$baseline"
+        Invoke-SCMMCandidateCli save-verify "$baseline"
         $confirm=Read-Host "Quarantine the identified previous trial $($old.Name)? Type RECOVER"
         if ($confirm -cne 'RECOVER') { throw 'Recovery cancelled.' }
-        Cli trial-recover "$($old.Directory)"
+        Invoke-SCMMCandidateCli trial-recover "$($old.Directory)"
         $after=Join-Path $BackupParent ('scmm-save-after-'+$old.Name+'-'+[guid]::NewGuid().ToString('N'))
-        Cli save-backup "$SaveDirectory" "$after"
+        Invoke-SCMMCandidateCli save-backup "$SaveDirectory" "$after"
         Compare-Saves "$baseline" "$after"
     }
     # Avoid building or staging while an unrelated loader occupies the installation.
@@ -92,18 +92,18 @@ try {
         if(Test-Path -LiteralPath (Join-Path $GameDirectory $name)) { throw "Unresolved loader or original-file collision: $name. Do not delete it." }
     }
     $baseline=Join-Path $BackupParent ('scmm-save-before-'+$SessionName+'-'+[guid]::NewGuid().ToString('N'))
-    Cli save-backup "$SaveDirectory" "$baseline"
+    Invoke-SCMMCandidateCli save-backup "$SaveDirectory" "$baseline"
 
     $before=@(Get-ChildItem $local -Directory -Filter 'managed-exercise-*' | ForEach-Object FullName)
     Run-Script 'Exercise-ManagedMods.ps1' @('-PrepareOnly')
     $new=@(Get-ChildItem $local -Directory -Filter 'managed-exercise-*' | Where-Object {$_.FullName -notin $before})
     if ($new.Count -ne 1) { throw 'Cannot identify original sample vault.' }
     $vault=Join-Path $new[0].FullName 'vault'
-    $review=(Cli managed-review "$vault" 27471280 | Out-String | ConvertFrom-Json)
+    $review=(Invoke-SCMMCandidateCli managed-review "$vault" 27471280 | Out-String | ConvertFrom-Json)
     $review | ConvertTo-Json -Depth 10
     $confirm=Read-Host 'Approve only these two original sample DLLs, replacing the published demo view? Type APPROVE'
     if ($confirm -cne 'APPROVE') { throw 'Runtime approval cancelled.' }
-    Cli managed-activate "$vault" 27471280 "$($review.ReviewSha256)" --confirm-trusted-code
+    Invoke-SCMMCandidateCli managed-activate "$vault" 27471280 "$($review.ReviewSha256)" --confirm-trusted-code
 
     $before=@(Get-ChildItem $local -Directory -Filter 'runtime-candidate-preparation-*' | ForEach-Object FullName)
     Run-Script 'Prepare-UiPreview.ps1' @('-GameDirectory',$GameDirectory,'-PriorStage',$PriorStage,'-PriorTrial',$PriorTrial,'-LoaderZip',$LoaderZip,'-ReleaseRuntime')

@@ -59,6 +59,9 @@ jobs:
       - name: Exercise preparation path safety under Windows PowerShell
         shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-RuntimePreparationPaths.ps1
+      - name: Exercise release script aliases and synthetic package layout
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-ReleaseScripts.ps1
 
   observed-loader-build:
     runs-on: windows-latest
