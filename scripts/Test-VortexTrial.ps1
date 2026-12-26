@@ -57,9 +57,10 @@ function Get-ExpectedDeployment([string]$Package, $inventory) {
     try {
         $prefix='Sandcastle-Modding-Ecosystem/'
         foreach($entry in $zip.Entries) {
-            if ($entry.FullName.EndsWith('/')) { continue }
-            if (!$entry.FullName.StartsWith($prefix,[StringComparison]::Ordinal)) { throw 'Expected original combined release ZIP.' }
-            $relative=$entry.FullName.Substring($prefix.Length)
+            $entryName=$entry.FullName.Replace('\','/')
+            if ($entryName.EndsWith('/')) { continue }
+            if (!$entryName.StartsWith($prefix,[StringComparison]::Ordinal)) { throw 'Expected original combined release ZIP.' }
+            $relative=$entryName.Substring($prefix.Length)
             if ($relative -cin @('Install.ps1','SHA256SUMS.txt')) { continue }
             if ($relative -notmatch '^[A-Za-z0-9._+-]+(/[A-Za-z0-9._+-]+)*$' -or
                 ($relative.Split('/') | Where-Object { $_ -eq '.' -or $_ -eq '..' })) { throw 'Invalid release path.' }
