@@ -9,8 +9,8 @@ with scene observations, dependency-ordered startup and reverse cleanup.
 The compatibility gate fails closed on unknown game binaries. Building-piece
 APIs, asset injection, native hooks and Nexus integration are deferred beyond
 this first scoped candidate. See [combined release candidate](docs/RELEASE-CANDIDATE.md)
-for installation, recovery and current limitations. **Windows runtime verification
-is required before public release.** The legacy developer trials below remain
+for installation, recovery and current limitations. **The owner completed the Windows title-screen runtime trial. Public release
+remains pending distribution and licensing approval.** The legacy developer trials below remain
 available as diagnostics rather than prerequisites for new features.
 
 
@@ -37,8 +37,9 @@ or independently trusted code while Sandcastle is closed.
 
 See [Vortex integration](docs/VORTEX.md) for the separate, locally built game
 extension, exact-loader dependency and deployment/purge acceptance test. The
-main combined framework archive is unchanged. Native Vortex deployment is
-pending a live Windows trial.
+main combined framework archive is unchanged. Native Vortex 2.11.0 deployment,
+F9 startup and purge were verified on Steam build 27471280; generated loader
+files remain after purge. See the linked acceptance result for exact limits.
 
 ## Standalone SCMM preview
 

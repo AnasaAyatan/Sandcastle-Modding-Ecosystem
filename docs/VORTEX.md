@@ -1,4 +1,4 @@
-# Optional Vortex support — 0.1.0 developer candidate
+# Optional Vortex support — 0.1.0 verified preview
 
 One combined SCSE + SCMM release remains the main mod. The separately installed
 Vortex game extension is optional. It registers Sandcastle (Steam 3216520,
@@ -82,14 +82,37 @@ Never use the Steam app ID as the Nexus numeric ID.
    Preserve the journal/snapshots and do not use Steam repair or manual removal
    as a substitute for diagnosing an unexpected change.
 
+## Windows acceptance result (2026-12-26)
+
+The owner completed the live title-screen trial using Vortex 2.11.0, Windows
+x64, Steam build 27471280, the reviewed BepInEx 794 loader (229 files), and
+SCSE/SCMM v0.10.0. The Nexus games listing resolved the Sandcastle numeric ID
+to 11675. Local archive import, game discovery, deployment, Steam startup,
+F9 library access, disabling and purge were observed. The two existing SDK
+examples were selected but not active, as intended after the earlier runtime
+test. No existing saved world was opened.
+
+- Deployment verifier: all mapped files matched; original game files unchanged.
+- Purge verifier: all expected deployed files absent; original game files and
+  non-log save bytes unchanged. Generated BepInEx interop, Unity libraries,
+  logs, configs and Vortex bookkeeping remained and were reported, not deleted.
+- GitHub Actions for the tested source revision `34802d3`: successful
+  ([run 51939676841](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/actions/runs/51939676841)).
+- Combined ZIP SHA-256: `654E76B967ECD1B98668A1FC4ABADC2EC2E11C602C16B12943D1A6D4489836B4`.
+- Tested extension ZIP SHA-256: `FD25FEA51E9D2B13878B51EE81AA5A73CF90971E093E24B1272BB6248A5E880B`.
+
+This establishes local Vortex deployment and removal compatibility for the exact
+tested combination, not arbitrary third-party mods, other Vortex/game versions,
+a fully clean directory after purge, or live construction/save compatibility.
+The release remains pending owner approval and distribution/licensing review.
+
 ## Release policy and known limitations
 
-This is a source/test candidate; no live Vortex run has yet been verified.
+The extension has passed a live Windows deployment and purge trial.
 Automated Node tests cover scope, path mapping, checksum/file-list validation,
 collision rejection, archive traversal and root-type classification. Vortex
 itself controls staging, conflicts, hardlink deployment, updates and purge;
-the mock tests aren't evidence that the current client has deployed successfully.
-Don't publish the extension or label the framework Vortex-compatible until the
-Windows deployment, startup and purge test passes. No automatic loader downloads,
+the mock tests alone are not evidence of live deployment. Only advertise the tested
+combination and obtain owner approval before publishing. No automatic loader downloads,
 game-file replacement, Nexus API installation or silent runtime approval.
 Keep this optional game-extension ZIP separate from the same main framework ZIP.
