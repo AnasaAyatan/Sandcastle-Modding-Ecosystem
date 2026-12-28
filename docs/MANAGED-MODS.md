@@ -1,12 +1,6 @@
-# SCSE managed plugin developer exercise
+# Building a managed SCSE plugin
 
-This milestone is an actual managed assembly loader for trusted, original
-SCSE developer plugins. It is **not yet an in-game runtime**, does not
-install anything into Steam, and never authorizes gameplay. Sandcastle
-does not need to be running. The exercise host targets .NET 10, while
-the sample mod and shared SDK target .NET Standard 2.1. Porting the
-host to the loader's CLR and validating game capabilities are separate
-milestones.
+Use the .NET Standard 2.1 SDK for plugin code. The offline exercise runs in the .NET 10 CLI with the game closed. The public preview loads explicitly approved profiles through the BepInEx adapter on the tested Steam build. A successful CLI run alone cannot verify in-game behavior.
 
 ## Quick exercise
 
@@ -53,7 +47,7 @@ The DLL is a regular portable IL assembly with a public, concrete,
 non-generic top-level entry type directly implementing `IModPlugin`,
 a public zero-argument constructor, and a reference to the matching
 `SCSE.Sdk`. Build a .NET Standard 2.1 project referencing the SDK.
-See [the runnable original examples](../examples/managed/ExamplePlugins.cs).
+See [the example plugins](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/blob/main/examples/managed/ExamplePlugins.cs).
 Do not bundle SCSE.Sdk, BepInEx, Unity, other game files, or additional
 DLLs in a package. The initial host supports one entry DLL per mod and
 SDK/framework references only. Native imports, module initializers,
@@ -124,117 +118,8 @@ CLI user's privileges. Metadata checks, separate load contexts, an exact
 hash and reviewed plan are not a security sandbox. Code can still call
 framework APIs, write files, access the network, execute native code through
 other mechanisms, start threads or terminate the process. Only execute
-code you authored or independently trust. No automatic execution of
-downloads, no running in the desktop manager, and no in-game assembly
-loading are provided. Constructors cannot be rolled back if they have
-side effects; callbacks cannot be forcibly timed out or reliably unloaded.
-Run this short-lived CLI separately from the game, not as a daemon.
+code you authored or independently trust. Review the DLLs and approve the snapshot in the desktop manager. The game loads that snapshot on a subsequent matching launch. Keep constructors free of side effects and make Stop safe after partial initialization.
 
-## Next adapter milestones
+## Scene observations
 
-1. Validate the .NET 6 BepInEx host compatibility without changing
-   the public SDK contract, and build a separate verified capability gate.
-2. Bind Unity main-thread lifecycle safely and verify game scene/menu
-   transition events; do not infer a gameplay hook from a diagnostic log.
-3. Implement versioned game-specific construction and asset capabilities,
-   with read-only discovery first, explicit compatibility checks, and
-   disposable-world regression trials before exposing mutations.
-4. Integrate user-approved mod activation, save guards, recovery and the
-   SCMM UI. Native game hooks and third-party in-game execution remain disabled.
-
-The existing in-game draft preview and desktop inbox are independent of
-this offline host. The previous milestone was locally verified with 226
-core checks and 62 desktop checks; new managed host tests require Windows
-verification of this commit.
-
-## CLR 6 embedded sample preview
-
-The explicit `EnableManagedPreview=true` developer build links the same
-managed host and dependency/lifecycle sources into the existing BepInEx
-adapter; it adds no new staged DLLs. It includes only the original locally
-compiled sample resource. The separate CLR 6 build also validates shared
-source compatibility; neither compile establishes live game compatibility.
-
-This mode cannot be installed by the ordinary UI-preview trial command.
-The special trial verifies the adapter mode, extracts the embedded
-resource via read-only PE metadata, checks both entry-point metadata
-records, and compares the exact resource hash with the locally built
-source sample. The normal three-assembly stage/recovery inventory and
-save snapshot gates still apply. There is no vault access or external
-package path in the game adapter.
-
-Prepare only after verifying the previous trial has been recovered:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Prepare-UiPreview.ps1 -GameDirectory "$gameDir" -PriorStage "$priorStage" -PriorTrial "$priorTrial" -LoaderZip "$zip" -ManagedPreview
-```
-
-Use the printed **Preparation** directory, a known offline UI demo vault
-and the last verified pre/post-trial save snapshot. The existing trial
-script accepts an explicit managed mode:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Invoke-UiTrial.ps1 -Action Start -SessionName managed-preview-trial-010 -Preparation "$prep" -Vault "$vault" -BaselineSnapshot "$previous" -ManagedPreview
-# After READY, launch via Steam; remain at the title screen. F9 opens SCMM.
-# Press F2 once inside the open panel; confirm the sample completion label.
-# Close Sandcastle normally.
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Invoke-UiTrial.ps1 -Action Finish -SessionName managed-preview-trial-010 -Preparation "$prep" -Vault "$vault" -ManagedPreview
-```
-
-The explicit key-release route uses the already tested Unity IMGUI
-callback. The two original samples initialize, run, stop and request
-unload synchronously within that callback; settings are fixed developer
-sample values. It does not install game hooks, observe or mutate
-construction state, persist plugins across frames, or activate external
-mods. A second F2 press does not execute them again. The mode requires
-the existing observed game fingerprint match, Windows x64, and CLR 6.
-
-Finish first recovers the additive trial payload and verifies original
-installation and non-log save bytes. The verifier correlates a single
-structured sample record with the preflight run ID, staged adapter and
-sample hashes, CLR major version, explicit trigger, exact ordered
-lifecycle events, and absence of activation claims/errors. It never
-loads the adapter or sample, and matching self-reported evidence is not
-proof of general gameplay compatibility. Missing or failed evidence is
-reported as a failure; all original trial artifacts remain available.
-
-Phase 20 was verified locally: 237 core and 62 desktop checks, plus both
-actual original managed assemblies executed successfully in the .NET 10
-CLI. The CLR 6 managed preview is a **new developer trial candidate**;
-compile, launch, F2 input, main menu, recovery and save comparison must
-be checked on the actual Windows installation before promoting this
-milestone. No public installation or arbitrary mod activation is authorized.
-
-## Read-only scene observation (Phase 22 candidate)
-
-The optional SDK interface `IModSceneContext` lets a trusted plugin register an
-`Action<SceneObservation>` during Initialize or Start. Data consists of a
-sequence, scene handle, name and origin (Synthetic or UnityGui). No Unity
-object, pointer, writable property or construction API is exposed.
-
-The dispatcher freezes registration when all selected plugins start, delivers
-the observations on the owner thread in dependency order (registration order
-within one plugin), and attempts reverse-order cleanup after an error.
-Subscription tokens cancel future calls; all handlers are released on shutdown.
-Each exercise is limited to 16 observations and eight subscriptions per mod,
-with a 256-subscription global limit. Ordinary lifecycle exercises do not
-advertise the scene capability. As with the managed host, this is a trusted
-code contract, not a sandbox or general-purpose fault isolation.
-
-The separate explicit managed preview now offers F1 and F2. In a fresh
-`managed-preview-trial-011`, open the title-screen panel with F9, press F2 once
-for the established sample lifecycle, then F1 once. F1 obtains the active
-Unity scene's name and handle inside the observed IMGUI callback and invokes
-the same original sample types with a single read-only observation. This is
-a manually requested snapshot, **not** an automatic scene-loaded event.
-No persistent mod, native method patch, gameplay or save write is enabled.
-
-Finish using the same script and mode as Start. New managed-preview stages
-advertise the additional bridge through metadata; the CLI then requires one
-`scse.scene-observation.v1` log record, matching the existing preflight and
-F2 evidence, adapter and sample hashes, CLR, sequence, exact events, and
-scene payload. Old phase 21 stages do not require this new record. Finish
-recovers the installation before checking evidence; matching evidence is
-not attestation or permission to activate gameplay mods. Compile, actual
-F1/F2 input, scene payload, recovery and save verification remain required
-on the Windows test installation.
+Register through `IModSceneContext` during Initialize or Start when the capability is available. The [SDK guide](SDK.md) demonstrates subscription and cleanup. The original [developer trial procedures](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/blob/main/docs/MANAGED-TRIAL-HISTORY.md) are preserved for reference.

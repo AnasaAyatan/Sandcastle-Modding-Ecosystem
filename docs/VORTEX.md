@@ -6,6 +6,16 @@ Nexus domain `sandcastle`), detects the Windows Steam installation, and maps the
 existing combined release archive and the exact official BepInEx 794 archive.
 It is an unofficial game extension, not a Nexus service or a replacement for SCMM.
 
+## Install with Vortex
+
+1. Back up your saves, close Sandcastle and pause Steam Cloud for the first test. Use a clean Steam installation of build `27471280` and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for Windows x64.
+2. Get both ZIPs from the [GitHub preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.0-preview). Check them against the published `SHA256SUMS.txt`. Obtain [BepInEx build 794](https://builds.bepinex.dev/projects/bepinex_be/794/) separately. Select **Unity.IL2CPP-win-x64** with commit **54792c7**.
+3. In Vortex, use **Extensions** to install `Sandcastle-Vortex-Extension-v0.1.0.zip`. Restart Vortex, find **Sandcastle** and select **Manage**.
+4. In **Mods**, install the original loader ZIP and the combined framework ZIP separately. Enable both and select **Deploy Mods**. Stop if Vortex reports unexpected conflicts. Do not run the manual installer.
+5. Launch through Steam and press **F9** at the title screen. Close Sandcastle before importing plugins in `SCMM-Vortex/Framework/manager/SCMM.Desktop.exe` inside your game folder. See [profile approval](RELEASE-CANDIDATE.md#first-launch-and-profile-approval).
+
+To remove this deployment, close the game, disable both packages and choose **Purge Mods** for Sandcastle. Purge affects the game's other deployed mods too. Generated libraries, logs, configuration and Vortex bookkeeping may remain. Keep backups and avoid deleting unknown files.
+
 ## Ownership and compatibility
 
 - Vortex owns its deployed loader and framework files. SCMM manages approved
@@ -27,7 +37,11 @@ It is an unofficial game extension, not a Nexus service or a replacement for SCM
   binary fingerprints. Unknown builds fail closed; do not assume Vortex can
   make a new game or loader version compatible.
 
-## Prepare
+## Maintainer test procedure
+
+The remaining sections document the original acceptance test. Players can skip them. The historical test ZIPs have different hashes from the [published archives](PUBLIC-PREVIEW.md).
+
+### Prepare
 
 Requires Windows, Steam, the tested build 27471280, Vortex and .NET 10 Desktop
 Runtime. Get the official IL2CPP win-x64 BepInEx 6.0.0-be.794 ZIP from
@@ -47,7 +61,7 @@ game ID is looked up from Nexus's public games list; if the lookup fails, verify
 the ID using Nexus's documented games list and pass `-NexusGameId <number>`.
 Never use the Steam app ID as the Nexus numeric ID.
 
-## Vortex install / deployment / purge acceptance test
+### Test deployment and purge
 
 1. In Vortex, open Extensions and install
    `local/vortex-trial-001/extension/Sandcastle-Vortex-Extension-v0.1.0.zip`
@@ -104,8 +118,7 @@ test. No existing saved world was opened.
 This establishes local Vortex deployment and removal compatibility for the exact
 tested combination, not arbitrary third-party mods, other Vortex/game versions,
 a fully clean directory after purge, or live construction/save compatibility.
-The owner has approved the MIT source license and public-preview preparation.
-Distribution review remains pending; see [public preview](PUBLIC-PREVIEW.md).
+The [public preview record](PUBLIC-PREVIEW.md) lists the final checksums.
 
 ## Release policy and known limitations
 
@@ -113,7 +126,6 @@ The extension has passed a live Windows deployment and purge trial.
 Automated Node tests cover scope, path mapping, checksum/file-list validation,
 collision rejection, archive traversal and root-type classification. Vortex
 itself controls staging, conflicts, hardlink deployment, updates and purge;
-the mock tests alone are not evidence of live deployment. Only advertise the tested
-combination and obtain owner approval before publishing. No automatic loader downloads,
+the mock tests alone are not evidence of live deployment. The compatibility claim covers the tested versions only. No automatic loader downloads,
 game-file replacement, Nexus API installation or silent runtime approval.
 Keep this optional game-extension ZIP separate from the same main framework ZIP.

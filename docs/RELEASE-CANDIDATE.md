@@ -1,66 +1,51 @@
-# Sandcastle Script Extender + Mod Manager — unified candidate
+# Install and recover SCSE + SCMM 0.10.0
 
-SCSE and SCMM are one product. The first candidate focuses on the managed plugin
-SDK, a trusted-code runtime, package/profile management and recovery. Building
-pieces, custom maps, native construction hooks, asset injection, and Nexus API
-integration are future extensions, not prerequisites for the first release.
+This guide covers the **manual installation** on Windows x64. If Vortex owns your installation, use its [deployment and purge instructions](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/blob/main/docs/VORTEX.md). Mixing both methods can cause conflicts.
 
-## Installation (verified limited-scope candidate)
+## Prepare
 
-Requires Windows x64, the reviewed Sandcastle Steam build 27471280 and
-BepInEx IL2CPP 6.0.0-be.794, and the .NET 10 Desktop Runtime. Obtain the loader
-ZIP separately from its official distribution; the install script verifies its
-exact SHA-256. No proprietary game assets, Unity interop DLLs, or loader
-redistribution are included.
+1. Check that Sandcastle is the Steam version, build `27471280`. Close the game and let Steam finish any updates. Back up your saves and temporarily disable Steam Cloud for the first test.
+2. Install the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Download [BepInEx build 794](https://builds.bepinex.dev/projects/bepinex_be/794/). Choose `BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794+54792c7.zip` and leave it zipped.
+3. Download the combined ZIP and `SHA256SUMS.txt` from the [GitHub preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.0-preview). Verify its SHA-256 before extraction. For example, from your download directory run
 
-Close the game, ensure Steam Cloud is disabled for the first trial, and run
-`powershell.exe -NoProfile -ExecutionPolicy Bypass -File Install.ps1 -LoaderZip "PATH-TO-OFFICIAL-ZIP"`
-from the extracted package. The script stages the loader and original adapter,
-checks collisions, snapshots saves and records an additive installation journal.
-Retain the printed session directory and original stage for rollback. If any
-check fails, do not launch. This candidate does not replace a previous loader
-installation.
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\Sandcastle-Modding-Ecosystem-v0.10.0-preview.zip'
+Get-Content -LiteralPath '.\SHA256SUMS.txt'
+```
 
-Launch via Steam. F9 opens the in-game manager. Start with a vanilla profile.
-Close the game and open `manager/SCMM.Desktop.exe` to create/open a vault, import
-SCSE mod archives and manage settings, versions, dependencies and profiles.
-Probe the installed game to select the build. In the In-game drafts tab,
-choose Approve runtime profile and explicitly review the selected DLLs.
-On the next matching launch, the loader runs that immutable approved snapshot
-on the Unity UI owner thread. F2 stops the current session; restart to load again.
-The SDK exposes initialization/start/stop, logging, immutable settings and
-read-only active-scene observations. Code runs with your Windows permissions;
-only approve mods from trusted sources. SCSE is not a security sandbox.
-In-game profile and package selection edits are proposals to be applied offline
-and re-approved before the next launch. SCMM never silently executes new code.
+Compare the hash with the line for the exact file you downloaded. Stop on any mismatch. Extract the framework to a new folder outside Steam. Keep the extracted folder for recovery.
 
-The approved snapshot is independent of edits made later in the offline vault:
-publish a fresh view to invalidate stale approvals, or use Disable runtime
-profile in the manager to stop future activation. Changes require restart.
-An unknown or changed game fingerprint blocks activation; only verified
-versions can be supported, not automatic guarantees for future patches.
+## Install
 
-To recover, close Sandcastle and run
-`powershell.exe -NoProfile -ExecutionPolicy Bypass -File Install.ps1 -Action Recover -Session "EXACT-SESSION"`.
-No original game files should change. Recovery moves only recorded additive
-roots to quarantine; it does not overwrite or restore live saves. Preserve the
-verified backup and compare post-trial save data before loading real worlds.
+Open Windows PowerShell in the folder containing `Install.ps1`. Paste the full path to the loader ZIP when prompted, without surrounding quotes.
 
-The Windows title-screen runtime and optional Vortex deployment/purge trials
-were completed on the stated build. No existing saved world was opened.
-See the public preview preparation notes for remaining distribution review
-and release packaging. This is not proof of arbitrary mod or world compatibility.
+```powershell
+$loader = Read-Host 'Full path to the BepInEx IL2CPP win-x64 build 794 ZIP'
+powershell.exe -NoProfile -File .\Install.ps1 -LoaderZip "$loader"
+```
 
-## Developer verification and packaging
+The default game folder is `C:\Program Files (x86)\Steam\steamapps\common\Sandcastle`. For a custom Steam library, add `-GameDirectory "D:\SteamLibrary\steamapps\common\Sandcastle" -WorkParent "D:\SCMM"` to the installer command, substituting your paths. Choose an existing work folder on the game drive outside the game and save directories.
 
-Use `scripts/Test-ReleaseCandidate.ps1 -Action Start -PriorStage ... -PriorTrial ...
--LoaderZip ...` in the repository. It checks the development suite, identifies
-and explicitly recovers a previous trial (with its verified backup), creates
-the two original sample packages in a fresh vault, requests approval, and
-prepares/install the runtime candidate. Open F9 at the title screen; confirm
-both plugins show Running, press F2 to stop, and close the game normally.
-Run `scripts/Test-ReleaseCandidate.ps1 -Action Finish` to recover original
-installation, compare non-log save data and build the ZIP with checksums.
-The script deliberately does not publish anything. If recovery or a test fails,
-stop and preserve the trial journal. A title-only sample trial is not a proof of
-world/physics compatibility or unrestricted third-party plugin safety.
+The installer checks the loader checksum and file collisions, takes a save snapshot and records what it adds. **Keep the printed recovery session path, stage and backup.** If installation fails, keep the working directory and investigate before launching. Never overwrite an existing loader installation.
+
+## First launch and profile approval
+
+1. Start Sandcastle through Steam. At the title screen, press **F9**. With no approved plugins, the managed runtime can be disabled while the manager is visible.
+2. Exit the game and open `manager\SCMM.Desktop.exe`. Use **Probe installation**, choose a vault outside Steam and import trusted SCSE archives. Select a profile, enable its dependencies and check the load plan.
+3. Open **In-game drafts** and select **Approve runtime profile**. Inspect the exact DLLs before approving. A plugin runs with your Windows permissions. The manager cannot sandbox it.
+4. Restart Sandcastle and open **F9** to check which mods are running. **F2** in the open panel stops the current session. To prevent activation at future launches, use **Disable runtime profile** in the desktop manager.
+
+In-game edits are drafts. Close the game, review and apply the draft on the desktop, then approve the updated profile. Editing a vault alone leaves any previously approved snapshot independent of the edits.
+
+## Recover a manual installation
+
+Close Sandcastle. From the same extracted folder, supply the exact session path the installer printed.
+
+```powershell
+$session = Read-Host 'Full path printed after RECOVERY SESSION'
+powershell.exe -NoProfile -File .\Install.ps1 -Action Recover -Session "$session"
+```
+
+Recovery moves recorded installation additions to quarantine. Your live saves stay in place. Keep your verified backup separate. If recovery reports a conflict, keep the journal and both copies until you understand the difference.
+
+Testing covered the title screen, managed plugin lifecycle and recovery. Existing saved worlds and construction physics remain untested. Unknown game fingerprints block managed activation.

@@ -1,6 +1,7 @@
-# Public preview 0.10.0 — release preparation
+# Public preview 0.10.0 verification record
 
-**Status: owner-approved MIT license; final preview archives staged on Windows; public distribution review pending.**
+[Published on GitHub](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.0-preview). The [release workflow](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/actions/runs/52293808457) checked the release tag and downloaded all three assets to verify them. [Build and test](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/actions/runs/52293808416) also passed.
+
 The project is unofficial and independent of Bubblebird Studio, Future Friends
 Games, Valve, BepInEx and Nexus Mods. The MIT license covers original project
 code and documentation only; it does not license the game, trademark, loader,
@@ -45,12 +46,7 @@ for this packaging revision also completed successfully (run 52201331172).
 | Sandcastle-Modding-Ecosystem-v0.10.0-preview.zip | 777073 | `52B257DC0696B3EE3A12C93AD06F494F7C89649BF63C818CB828A8E5B04AF5E3` |
 | Sandcastle-Vortex-Extension-v0.1.0.zip | 19595 | `FECF4706FD141F6ADC9037BCFD610A13732C705371928FC0D3EE7FC643EFDA27` |
 
-These are the exact staged upload candidates. The ZIPs have not been uploaded
-or installed as repackaged archives. The executable and SDK entry bytes are
-unchanged from the reviewed originals. Retain both originals and the final
-SHA256SUMS.txt. Do not recreate the ZIPs unnecessarily: changing ZIP metadata
-can change their hashes. The working tree was clean after staging. Packaging
-did not modify the game, saves, Vortex settings, or repository visibility.
+These are the published archives. The final ZIPs were verified offline. The Windows title-screen tests used the earlier candidate archives with the same executable and SDK bytes. Historical ZIP digests in trial reports refer to those earlier packages. Use the table above or the published [SHA256SUMS.txt](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.10.0-preview/SHA256SUMS.txt) for downloads.
 
 ## Distribution review
 
@@ -70,9 +66,8 @@ Sources checked 2026-12-27:
   No game files, proprietary assets, generated interop assemblies or loader
   binaries are included. The CLI has an explicit bounded HTTPS catalog-fetch
   command, but no default endpoint, automatic update, code download or telemetry.
-  Because Nexus restricts network-capable uploads, request staff review before
-  uploading the combined framework. Source can be provided privately for review.
-  Contact support@nexusmods.com. Do not publish a misleading placeholder.
+  The GitHub package has not been submitted to Nexus. Review any offline
+  variant against the current policy before submitting it.
 - .NET executable apphosts embed Microsoft components even in a framework-
   dependent publish. Review the exact Windows apphost pack license and notices
   accompanying the SDK used to build the candidate and include them in the
@@ -96,13 +91,4 @@ the extension gets a LICENSE file. The new archives have new hashes. Their
 payload is compared against the reviewed originals; the repackaged ZIPs have
 not themselves had a live installation trial.
 
-Review the output SHA256SUMS.txt, publication notes, and applicable notices.
-Keep the existing source and binary audit trail. Publish the same combined ZIP
-on GitHub Releases and the Sandcastle Nexus listing after approval. The
-optional Vortex game extension is a separate extension listing/distribution,
-not a second gameplay framework. Vortex extension version 0.1.0 matches its
-info.json; game ID is 11675. See docs/VORTEX.md.
-
-Do not publish logs, save data, private inventory, loader quarantine, SDK
-generated interop DLLs, signing keys, Steam account identifiers or local paths.
-Do not publish until distribution questions and license notices are resolved.
+The optional Vortex extension is a separate download, version 0.1.0, for Nexus game ID 11675. See the [Vortex guide](VORTEX.md). Keep private trial data, logs, game files and loader binaries out of release assets. See the [release guide](RELEASE.md) for packaging notes.

@@ -5,7 +5,7 @@
 Steam app 3216520, initial read-only audit 2026-12-20. The engine, platform, build
 and five SHA-256 fingerprints form the observed entry. No game binaries, saves,
 or account information belong in this catalog. Matching an old audit does not
-prove current live integrity. Runtime remains disabled on all builds.
+prove current live integrity. The catalog alone cannot enable the runtime. The [public preview](PUBLIC-PREVIEW.md) can start a separately approved managed profile on the verified build.
 
 ## Phase 4: signed metadata protocol
 

@@ -1,20 +1,13 @@
-# Single-product release strategy
+# Release history and packaging
 
-SCSE and SCMM share one version and one combined framework download.
-Version 0.10.0 has passed a limited Windows managed-runtime and Vortex
-acceptance trial. The project owner approved licensing original project
-source under MIT on 2026-12-27. See [public preview preparation](PUBLIC-PREVIEW.md)
-for verification, distribution review, release steps and limits.
+[0.10.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.0-preview) is the first public GitHub prerelease. It contains one combined SCSE + SCMM download, an optional Vortex game extension and a SHA-256 list. The GitHub source archives are for developers. Players should download the combined ZIP.
 
-The same final, checksummed combined ZIP is intended for GitHub Releases
-and Nexus Mods. The optional Vortex game extension is a distinct extension
-package, not a second required mod. Only original or properly redistributable
-files are permitted; game files, extracted assets, game interop assemblies,
-and private installation/save data are not release outputs.
+- [Install or recover the preview](RELEASE-CANDIDATE.md)
+- [Review the tested builds, archive hashes and limitations](PUBLIC-PREVIEW.md)
+- [Build and test from source](DEVELOPMENT.md)
 
-Use [candidate instructions](RELEASE-CANDIDATE.md) for verified installation
-and recovery. Use scripts/Prepare-PublicPreview.ps1 to stage the original
-verified archives with license documentation and new checksums. The script
-does not install, launch, upload, or publish anything. Public distribution
-is conditional on reviewing applicable terms, permissions and third-party
-notices; no automatic publishing or game-version upgrade is implied.
+## Maintainer notes
+
+The Windows packaging script `scripts/Prepare-PublicPreview.ps1` stages a new directory from reviewed input archives. It adds the license and .NET apphost notices, checks that the executable payloads match and records new archive checksums. It performs no installation or publication. Keep the published ZIPs intact. A regenerated archive may have a different hash.
+
+Keep the framework and extension version numbers independent. Never include game data, generated Unity assemblies, private inventories, saves, loader binaries or build credentials. Record the build, packaging revision and checksums for each channel separately. The SCMM CLI in the GitHub release includes an optional HTTPS catalog command. A Nexus package needs a separate review of its network behavior and site requirements before submission.

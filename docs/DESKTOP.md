@@ -6,7 +6,7 @@ CLI; there is no second dependency planner or alternative mod loading path.
 
 ## Build and open
 
-Use the same SDK documented in the root README.
+For the released application, see [installation and recovery](RELEASE-CANDIDATE.md). For a source build, use the SDK in the [development guide](DEVELOPMENT.md).
 
 ```powershell
 dotnet build src/SCMM.Desktop/SCMM.Desktop.csproj -c Release
@@ -47,7 +47,7 @@ clears it. A manually entered ID is for hypothetical offline planning only.
 
 Open an existing SCMM vault or create a dedicated new child directory in a
 selected parent outside Steam and known game saves. The path guard also refuses nested SCMM workspaces. It is not discovery of arbitrary relocated saves. To rehearse with an original fixture, run
-`scripts/Exercise-OfflineVault.ps1` as documented in the README. The script
+`scripts/Exercise-OfflineVault.ps1` as documented in the [development guide](DEVELOPMENT.md). The script
 creates a new local demo archive and vault. The ZIP is a non-executable fixture.
 
 Open that vault or a new one, enter the target build ID, and paste the expected
@@ -126,14 +126,11 @@ and uses the existing lab's journal. A real game directory is not supported.
 No saves, Steam files, generated BepInEx runtime files or existing structures
 are read or modified by recovery. It is not a real-game uninstall feature.
 
-## Deliberate limitations
+## Runtime approval
 
-No game launch, third-party code execution, runtime enablement, live game
-hooks, automatic online mod downloads or updates, Nexus integration, runtime application of mod settings,
-live save overwrite or in-game UI in this preview. The package vault stores named offline selections with one previous whole-vault revision, not a full backup system.
-Desktop UI usability, accessibility and scaling require manual review.
-The original SDK and eventual mod remain one unified version and distribution;
-no release is being published at this milestone.
+With Sandcastle closed, probe the installation, open the vault and review your selected plugins. In **In-game drafts**, select **Approve runtime profile** and verify the list of DLLs and hashes. Approved code runs with your Windows permissions the next time a compatible game starts. Use **Disable runtime profile** to prevent future activation while keeping the packages and profiles. F2 in the open in-game panel stops only the current session.
+
+A vault keeps one previous revision for rollback. Keep separate backups of your saves. SCMM does not launch the game or download mods.
 
 ## In-game draft inbox
 

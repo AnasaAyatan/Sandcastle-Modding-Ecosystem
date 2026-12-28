@@ -1,4 +1,6 @@
-# In-game SCMM development
+# In-game SCMM development history
+
+> These notes cover past test builds. In the [public preview](../README.md), F9 toggles the manager and F2 stops the running session while the panel is visible.
 
 The first live SCSE diagnostic trial on Steam build 27471280 succeeded.
 The UI is the next independently tested capability. Do not copy Sandcastle
@@ -313,7 +315,7 @@ Actual game trial and Windows verification still required for this milestone.
 A separate developer-only managed build adds F2 within the open F9 panel.
 This executes only the two original embedded SCSE sample entry types,
 once, and immediately runs reverse-order cleanup. See
-[CLR 6 embedded sample preview](MANAGED-MODS.md#clr-6-embedded-sample-preview)
+[CLR 6 embedded sample preview](MANAGED-TRIAL-HISTORY.md#clr-6-embedded-sample-preview)
 for dedicated stage, installation, evidence and recovery commands. A normal
 UI-preview stage or trial never executes sample code; the managed mode
 requires a distinct compile and explicit trial confirmation. The test does
