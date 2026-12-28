@@ -5,7 +5,7 @@ SDK, a trusted-code runtime, package/profile management and recovery. Building
 pieces, custom maps, native construction hooks, asset injection, and Nexus API
 integration are future extensions, not prerequisites for the first release.
 
-## Installation (local verification candidate)
+## Installation (verified limited-scope candidate)
 
 Requires Windows x64, the reviewed Sandcastle Steam build 27471280 and
 BepInEx IL2CPP 6.0.0-be.794, and the .NET 10 Desktop Runtime. Obtain the loader
@@ -46,9 +46,10 @@ No original game files should change. Recovery moves only recorded additive
 roots to quarantine; it does not overwrite or restore live saves. Preserve the
 verified backup and compare post-trial save data before loading real worlds.
 
-This is a candidate, not an assertion of verified game support. Run Windows
-build/test verification and the live developer runtime trial before publishing
-the same final ZIP to GitHub Releases and Nexus Mods.
+The Windows title-screen runtime and optional Vortex deployment/purge trials
+were completed on the stated build. No existing saved world was opened.
+See the public preview preparation notes for remaining distribution review
+and release packaging. This is not proof of arbitrary mod or world compatibility.
 
 ## Developer verification and packaging
 

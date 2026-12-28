@@ -3,7 +3,7 @@
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $root=Split-Path -Parent $PSScriptRoot
-foreach ($file in @('Test-ReleaseCandidate.ps1','New-ReleaseCandidate.ps1','Install-ReleaseCandidate.ps1','Invoke-UiTrial.ps1','Prepare-UiPreview.ps1','Exercise-ManagedMods.ps1','New-VortexExtension.ps1','Test-VortexTrial.ps1')) {
+foreach ($file in @('Test-ReleaseCandidate.ps1','New-ReleaseCandidate.ps1','Install-ReleaseCandidate.ps1','Invoke-UiTrial.ps1','Prepare-UiPreview.ps1','Exercise-ManagedMods.ps1','New-VortexExtension.ps1','Test-VortexTrial.ps1','Prepare-PublicPreview.ps1')) {
     $tokens=$null; $errors=$null
     $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
     if ($errors.Count -ne 0) { throw "Parse error in $file : $errors" }

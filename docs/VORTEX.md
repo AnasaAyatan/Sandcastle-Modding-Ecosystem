@@ -104,7 +104,8 @@ test. No existing saved world was opened.
 This establishes local Vortex deployment and removal compatibility for the exact
 tested combination, not arbitrary third-party mods, other Vortex/game versions,
 a fully clean directory after purge, or live construction/save compatibility.
-The release remains pending owner approval and distribution/licensing review.
+The owner has approved the MIT source license and public-preview preparation.
+Distribution review remains pending; see [public preview](PUBLIC-PREVIEW.md).
 
 ## Release policy and known limitations
 
