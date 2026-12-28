@@ -1,0 +1,48 @@
+name: Publish verified Sandcastle preview
+on:
+  push:
+    branches: ['release/v0.10.0-preview']
+permissions:
+  contents: write
+concurrency: publish-sandcastle-0-10-0-preview
+jobs:
+  publish:
+    if: github.repository == 'AnasaAyatan/Sandcastle-Modding-Ecosystem' && github.ref == 'refs/heads/release/v0.10.0-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v0.10.0-preview
+      SOURCE: 483ff8d39e87bd229c8ab085dad3370ad80abf2f
+    steps:
+      - name: Check release target and prepare verified downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/branches/main" --jq .commit.sha)" = "$SOURCE"
+          test "$(gh api "$repo/git/matching-refs/tags/$TAG" --jq 'length')" = 0
+          # Read the original uploads by object ID. No archive contents are run.
+          get_blob() {
+            gh api "$repo/git/blobs/$1" --jq '.content' | base64 --decode > "$2"
+            test "$(git hash-object "$2")" = "$1"
+          }
+          get_blob 64da60e3bf7630b1c54feebd066066a721bc1cd3 RELEASE.md
+          get_blob e6a6e0355e752e50d214c76a6ec674488cc4643c SHA256SUMS.txt
+          get_blob 8032402325eece0c0bd340905f5a3f0ca2d84c9d Sandcastle-Modding-Ecosystem-v0.10.0-preview.zip
+          get_blob 1555126ccbb527c394dca38997c5e6b8dbc2ed40 Sandcastle-Vortex-Extension-v0.1.0.zip
+          sha256sum --check --strict SHA256SUMS.txt
+      - name: Create prerelease and verify the three downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE" \
+            --prerelease --latest=false --notes-file RELEASE.md \
+            --title "Sandcastle Script Extender & Mod Manager 0.10.0 Preview" \
+            Sandcastle-Modding-Ecosystem-v0.10.0-preview.zip Sandcastle-Vortex-Extension-v0.1.0.zip SHA256SUMS.txt
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          mkdir downloaded
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir downloaded
+          cmp SHA256SUMS.txt downloaded/SHA256SUMS.txt
+          cd downloaded
+          sha256sum --check --strict SHA256SUMS.txt
