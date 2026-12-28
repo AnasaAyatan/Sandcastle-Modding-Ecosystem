@@ -1,6 +1,6 @@
 # Public preview 0.10.0 — release preparation
 
-**Status: owner-approved MIT license; public distribution review pending.**
+**Status: owner-approved MIT license; final preview archives staged on Windows; public distribution review pending.**
 The project is unofficial and independent of Bubblebird Studio, Future Friends
 Games, Valve, BepInEx and Nexus Mods. The MIT license covers original project
 code and documentation only; it does not license the game, trademark, loader,
@@ -28,6 +28,29 @@ game binaries fail closed for managed activation. No native construction API,
 custom piece/asset injection, automatic Nexus download, synchronized Vortex
 profiles, automatic binary update or production signed catalog feed is shipped.
 Managed plugins run with the user's permissions, not in a sandbox.
+
+## Final archive staging result (2026-12-27)
+
+The owner successfully ran the Windows packaging regression suite and
+`Prepare-PublicPreview.ps1`. All ten script
+parse/alias checks, four apphost notice resolution checks and the synthetic
+ZIP layout/hash verification passed. The exact tested input archive digests
+were accepted; the final archive payload comparison verified 40 unchanged
+framework entries and four unchanged extension entries. Microsoft notices
+were read from the installed SDK distribution. GitHub Actions Build and test
+for this packaging revision also completed successfully (run 52201331172).
+
+| Final distribution file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Sandcastle-Modding-Ecosystem-v0.10.0-preview.zip | 777073 | `52B257DC0696B3EE3A12C93AD06F494F7C89649BF63C818CB828A8E5B04AF5E3` |
+| Sandcastle-Vortex-Extension-v0.1.0.zip | 19595 | `FECF4706FD141F6ADC9037BCFD610A13732C705371928FC0D3EE7FC643EFDA27` |
+
+These are the exact staged upload candidates. The ZIPs have not been uploaded
+or installed as repackaged archives. The executable and SDK entry bytes are
+unchanged from the reviewed originals. Retain both originals and the final
+SHA256SUMS.txt. Do not recreate the ZIPs unnecessarily: changing ZIP metadata
+can change their hashes. The working tree was clean after staging. Packaging
+did not modify the game, saves, Vortex settings, or repository visibility.
 
 ## Distribution review
 
