@@ -14,6 +14,7 @@ $extensionHash='FD25FEA51E9D2B13878B51EE81AA5A73CF90971E093E24B1272BB6248A5E880B
 $utf8=[Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+. (Join-Path $PSScriptRoot 'Resolve-AppHostNotices.ps1')
 
 function Get-ArchiveHashes([string]$Path) {
     $result=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
@@ -89,14 +90,19 @@ if (!$HostNoticeDirectory) {
         $versions=@($xml.SelectNodes("//*[local-name()='KnownAppHostPack' and @TargetFramework='net10.0']") |
             ForEach-Object { $_.GetAttribute('AppHostPackVersion') } | Where-Object { $_ } | Sort-Object -Unique)
         if ($versions.Count -ne 1) { throw 'Specify -HostNoticeDirectory for the exact Windows x64 .NET 10 apphost pack.' }
-        $HostNoticeDirectory=Join-Path $dotnetRoot "packs/Microsoft.NETCore.App.Host.win-x64/$($versions[0])"
+        $noticePair=Resolve-InstalledAppHostNotices -DotNetRoot $dotnetRoot -Version $versions[0]
+        $noticeProvenance="Microsoft .NET SDK $sdk (Windows x64 apphost $($versions[0]))"
     } finally { Pop-Location }
 }
-$notices=@()
-foreach ($name in @('LICENSE.TXT','THIRD-PARTY-NOTICES.TXT')) {
-    $path=Join-Path $HostNoticeDirectory $name
-    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Host notice missing: $path. Supply -HostNoticeDirectory for the matching apphost pack." }
-    $notices+=("## Microsoft .NET apphost: "+$name+"`r`n`r`n"+[IO.File]::ReadAllText($path))
+if ($HostNoticeDirectory) {
+    $noticePair=Find-AppHostNoticePair -Directory $HostNoticeDirectory
+    if ($null -eq $noticePair) { throw 'The supplied host notice directory must contain a nonempty Microsoft license and third-party notice pair.' }
+    $noticeProvenance='Operator-supplied matching Microsoft .NET host distribution'
+}
+$HostNoticeDirectory=$noticePair.Directory
+$notices=@("Microsoft component notice source: $noticeProvenance")
+foreach ($path in @($noticePair.License,$noticePair.ThirdParty)) {
+    $notices+=("## Microsoft .NET apphost: "+[IO.Path]::GetFileName($path)+"`r`n`r`n"+[IO.File]::ReadAllText($path))
 }
 $license=[IO.File]::ReadAllText((Join-Path $root 'LICENSE'))
 $readme=[IO.File]::ReadAllText((Join-Path $root 'docs/RELEASE-CANDIDATE.md'))

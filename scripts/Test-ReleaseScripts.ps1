@@ -3,7 +3,7 @@
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $root=Split-Path -Parent $PSScriptRoot
-foreach ($file in @('Test-ReleaseCandidate.ps1','New-ReleaseCandidate.ps1','Install-ReleaseCandidate.ps1','Invoke-UiTrial.ps1','Prepare-UiPreview.ps1','Exercise-ManagedMods.ps1','New-VortexExtension.ps1','Test-VortexTrial.ps1','Prepare-PublicPreview.ps1')) {
+foreach ($file in @('Test-ReleaseCandidate.ps1','New-ReleaseCandidate.ps1','Install-ReleaseCandidate.ps1','Invoke-UiTrial.ps1','Prepare-UiPreview.ps1','Exercise-ManagedMods.ps1','New-VortexExtension.ps1','Test-VortexTrial.ps1','Prepare-PublicPreview.ps1','Resolve-AppHostNotices.ps1')) {
     $tokens=$null; $errors=$null
     $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
     if ($errors.Count -ne 0) { throw "Parse error in $file : $errors" }
@@ -16,6 +16,33 @@ foreach ($file in @('Test-ReleaseCandidate.ps1','New-ReleaseCandidate.ps1','Inst
 $temp=Join-Path ([IO.Path]::GetTempPath()) ('scmm-package-layout-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temp | Out-Null
 try {
+    . (Join-Path $PSScriptRoot 'Resolve-AppHostNotices.ps1')
+    $fakeDotNet=Join-Path $temp 'dotnet'
+    $fakePack=Join-Path $fakeDotNet 'packs/Microsoft.NETCore.App.Host.win-x64/10.0.15'
+    $fakeNative=Join-Path $fakePack 'runtimes/win-x64/native'
+    New-Item -ItemType Directory -Path $fakeNative -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $fakeNative 'apphost.exe') -Value 'inert fixture'
+    Set-Content -LiteralPath (Join-Path $fakeDotNet 'LICENSE.txt') -Value 'synthetic license'
+    Set-Content -LiteralPath (Join-Path $fakeDotNet 'ThirdPartyNotices.txt') -Value 'synthetic notices'
+    $pair=Resolve-InstalledAppHostNotices -DotNetRoot $fakeDotNet -Version '10.0.15'
+    if ($pair.Directory -ne $fakeDotNet) { throw 'SDK root notice fallback failed.' }
+    Write-Host '[PASS] installed SDK root license and camel-case third-party notices resolved'
+    Set-Content -LiteralPath (Join-Path $fakePack 'LICENSE.txt') -Value 'synthetic pack license'
+    Set-Content -LiteralPath (Join-Path $fakePack 'THIRD-PARTY-NOTICES.txt') -Value 'synthetic pack notices'
+    $pair=Resolve-InstalledAppHostNotices -DotNetRoot $fakeDotNet -Version '10.0.15'
+    if ($pair.Directory -ne $fakePack) { throw 'Exact pack notices should take priority.' }
+    Write-Host '[PASS] matching pack-specific notices take priority'
+    $rejected=$false
+    try { Resolve-InstalledAppHostNotices -DotNetRoot $fakeDotNet -Version '10.0.16' | Out-Null } catch { $rejected=$true }
+    if (!$rejected) { throw 'Missing exact apphost pack was accepted.' }
+    Write-Host '[PASS] missing matching apphost fails closed'
+    Remove-Item -LiteralPath (Join-Path $fakePack 'THIRD-PARTY-NOTICES.txt')
+    Remove-Item -LiteralPath (Join-Path $fakeDotNet 'ThirdPartyNotices.txt')
+    $rejected=$false
+    try { Resolve-InstalledAppHostNotices -DotNetRoot $fakeDotNet -Version '10.0.15' | Out-Null } catch { $rejected=$true }
+    if (!$rejected) { throw 'Incomplete notice pair accepted.' }
+    Write-Host '[PASS] incomplete notice pair fails closed'
+
     $prep=Join-Path $temp 'prep'
     $adapter=Join-Path $prep 'stage/diagnostic/BepInEx/plugins/SCSE'
     New-Item -ItemType Directory -Path $adapter -Force | Out-Null

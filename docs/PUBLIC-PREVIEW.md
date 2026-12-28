@@ -54,7 +54,14 @@ Sources checked 2026-12-27:
   dependent publish. Review the exact Windows apphost pack license and notices
   accompanying the SDK used to build the candidate and include them in the
   framework README. https://github.com/dotnet/core/blob/main/license-information.md
-  The full .NET Desktop Runtime and BepInEx are separately obtained dependencies.
+  Installed packs may omit the notice files; the official installed .NET layout
+  places LICENSE.txt and ThirdPartyNotices.txt at the SDK root
+  (https://learn.microsoft.com/dotnet/core/distribution-packaging).
+  The packaging script prefers the exact pack notice pair, then the installed
+  distribution root pair, only after confirming the matching native apphost
+  exists. Supply -HostNoticeDirectory for an archived matching distribution
+  if neither location has complete notices. The full .NET Desktop Runtime and
+  BepInEx are separately obtained dependencies.
 
 ## Packaging and publication
 
