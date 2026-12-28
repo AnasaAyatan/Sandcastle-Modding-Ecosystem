@@ -1,0 +1,14 @@
+'use strict';
+// Exercise the same install mapping as Vortex against a real extracted package.
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const extension = require('../../vortex/index.js');
+const root = path.resolve(process.argv[2]);
+const files = fs.readdirSync(root, {recursive:true})
+  .filter(name => fs.lstatSync(path.join(root, name)).isFile());
+extension.installRelease(files, root).then(({instructions}) => {
+  assert.equal(instructions.length, files.length - 2);
+  assert.equal(instructions.filter(i => i.destination.replaceAll('\\','/').startsWith('BepInEx/plugins/SCSE/')).length, 3);
+  console.log('Verified Vortex mappings:', instructions.length);
+}).catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,42 +1,31 @@
-# Sandcastle Script Extender & Mod Manager (SCSE + SCMM)
+# Sandcastle Script Extender & Mod Manager
 
-Version 0.10.0 public preview — draft listing, pending distribution review.
+**0.10.0 offline preview for Windows x64**
 
-An unofficial combined modding foundation for Sandcastle. SCSE provides an
-original managed plugin SDK and lifecycle; SCMM provides an in-game F9 library
-and an accompanying standalone mod manager for archives, profiles, settings,
-dependency checks and recovery.
+Press F9 in Sandcastle to see which plugins are running. Manage your profiles, settings and dependencies on the desktop, then approve the plugins you want to run on your next launch. The Script Extender (SCSE), Mod Manager (SCMM), recovery tools and C# SDK come in one download.
 
 ## Requirements
-- Legitimately installed Sandcastle on Steam, Windows x64, build 27471280.
-- Official BepInEx Unity IL2CPP Windows x64 6.0.0-be.794 + 54792c7:
-  https://builds.bepinex.dev/projects/bepinex_be/794/
-- Microsoft .NET 10 Desktop Runtime, obtained separately.
 
-## Installation
-Read the included README. Choose one installation owner: the provided
-PowerShell installer, or Vortex with the optional Sandcastle game extension.
-Never combine the two. Back up saves, start with a vanilla profile and only
-approve plugins you trust. F9 toggles the in-game manager; F2 stops the managed
-mod session. Profile changes require offline review/approval and restart.
+- Sandcastle on Steam, build 27471280, Windows x64.
+- [BepInEx 6 build 794](https://builds.bepinex.dev/projects/bepinex_be/794/), Unity IL2CPP win-x64, commit 54792c7. Obtain this ZIP separately.
+- [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for Windows x64.
 
-## Verified scope
-Testing covered title-screen startup, two original managed sample plugins,
-scene observation, runtime stop/cleanup and optional Vortex deployment/purge.
-No existing saved world was opened. No construction hooks, new building pieces,
-custom maps, or asset injection are claimed. Example source is included as SDK
-documentation, not installed as gameplay mods. Unknown game builds block
-managed activation; new builds require investigation and updated releases.
+## Getting started
 
-SCSE managed plugins are trusted code running with your Windows permissions.
-No automatic mod downloads or update execution. The CLI contains an explicit,
-optional HTTPS metadata retrieval command with no production feed. Generated
-BepInEx/Vortex files may remain after purge. See recovery instructions.
+Back up your saves. Close Sandcastle and pause Steam Cloud for your first test. Extract the combined ZIP outside the game directory and follow the README to install. Keep the printed recovery path. If you use the optional Sandcastle Vortex extension instead, let Vortex handle both the loader and framework. Never mix installation methods.
 
-## Credits and permissions
-Unofficial, not endorsed by the game developer/publisher or third-party
-projects. Original project code and documentation are licensed under MIT.
-Game files, loader files and the full .NET runtime are not bundled. Microsoft
-apphost components retain their accompanying licenses.
+Launch through Steam and press F9 at the title screen. An empty library is normal before your first import. Close the game, open manager/SCMM.Desktop.exe, check the installation and add trusted SCSE packages. Select a profile, review and approve the listed DLLs, then restart.
+
+Use F6 for Library, F7 for Profiles and F8 for Compatibility. F2 stops the current session while the panel is open. Review and approve in-game drafts on the desktop before restarting.
+
+## Limits
+
+The offline edition omits the SCMM catalog downloader. BepInEx can still download Unity libraries on first launch. Third-party plugins run with your Windows permissions. Approve only code you trust.
+
+Testing of the original preview covered title-screen startup, two sample plugins, scene observations and recovery. No saved worlds were opened. Game updates can block managed activation until the new build is checked. This preview does not add building pieces, maps, construction hooks or automatic mod downloads.
+
+## Credits
+
+Unofficial community project by Sandcastle Modding Ecosystem contributors. Original code and documentation use the MIT license. Game files, BepInEx and the full .NET runtime are excluded. Microsoft executable host notices accompany the package.
 
 [Source and issue tracker](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem)

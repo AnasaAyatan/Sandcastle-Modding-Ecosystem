@@ -1,0 +1,58 @@
+name: Check offline distribution
+on:
+  push:
+    branches: ['release/nexus-offline-preview']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.404'
+      - name: Download public release without credentials
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory 'local/offline' -Force | Out-Null
+          $base = 'https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.10.0-preview'
+          foreach ($name in 'Sandcastle-Modding-Ecosystem-v0.10.0-preview.zip','Sandcastle-Vortex-Extension-v0.1.0.zip','SHA256SUMS.txt') {
+            curl.exe -q --fail --location --retry 3 --silent --show-error --output "local/offline/$name" "$base/$name"
+            if ($LASTEXITCODE) { throw "Public download failed for $name" }
+          }
+      - name: Build tools without catalog network support
+        run: |
+          dotnet publish src/SCMM.Cli -c Release --self-contained false -p:SCMMOffline=true -p:DebugType=None -o local/offline/build/cli
+          if ($LASTEXITCODE) { throw 'CLI publish failed' }
+          dotnet publish src/SCMM.Desktop -c Release --self-contained false -p:SCMMOffline=true -p:DebugType=None -o local/offline/build/manager
+          if ($LASTEXITCODE) { throw 'Manager publish failed' }
+          ./scripts/Test-Desktop.ps1 -SkipBuild
+      - name: Verify pinned inputs and assemble the offline package
+        run: python scripts/package_offline.py local/offline
+      - name: Smoke test extracted tools and verify Vortex mapping
+        run: |
+          $pkg = 'local/offline/verify/Sandcastle-Modding-Ecosystem'
+          $usage = & dotnet "$pkg/cli/SCMM.Cli.dll"
+          if ($LASTEXITCODE -or ($usage -match 'catalog-fetch') -or !($usage -match 'catalog-import')) { throw 'Invalid offline help' }
+          dotnet "$pkg/cli/SCMM.Cli.dll" plan 27471280 examples/manifests
+          if ($LASTEXITCODE) { throw 'Offline planning failed' }
+          dotnet "$pkg/cli/SCMM.Cli.dll" catalog-demo local/offline/demo "$pkg/compatibility/builds.json"
+          if ($LASTEXITCODE) { throw 'Local catalog exercise failed' }
+          dotnet "$pkg/manager/SCMM.Desktop.dll" --self-test
+          if ($LASTEXITCODE) { throw 'Offline desktop self-test failed' }
+          node tests/vortex/check-package.js local/offline/verify
+          if ($LASTEXITCODE) { throw 'Offline Vortex mapping failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sandcastle-offline-preview-review
+          path: local/offline/output/
+          if-no-files-found: error
+          retention-days: 30

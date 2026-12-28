@@ -423,6 +423,7 @@ try
             PrintCatalog(CatalogCache.Open(root).Import(CatalogCache.ReadBounded(envelopePath, SignedCatalog.MaxEnvelopeBytes), key, DateTimeOffset.UtcNow));
             return 0;
         }
+#if !SCMM_OFFLINE
         case ["catalog-fetch", var root, var keyPath, var url]:
         {
             using var key = ReadKey(keyPath);
@@ -430,6 +431,7 @@ try
             PrintCatalog(CatalogCache.Open(root).Import(envelope, key, DateTimeOffset.UtcNow));
             return 0;
         }
+#endif
         case ["catalog-status", var root, var keyPath]:
         {
             using var key = ReadKey(keyPath);
@@ -541,7 +543,9 @@ try
             Console.WriteLine("probe-installation-signed <steam-game-directory> <cache-directory> <trusted-public-key.pem>");
             Console.WriteLine("catalog-init|catalog-status <cache-directory> <trusted-public-key.pem>");
             Console.WriteLine("catalog-import <cache-directory> <trusted-public-key.pem> <signed-envelope.json>");
+#if !SCMM_OFFLINE
             Console.WriteLine("catalog-fetch <cache-directory> <trusted-public-key.pem> <https-url>");
+#endif
             Console.WriteLine("catalog-check-audit <cache-directory> <trusted-public-key.pem> <audit-json>");
             Console.WriteLine("catalog-demo <new-cache-directory> <baseline-json>");
             return args.Length == 0 ? 0 : 1;
@@ -550,7 +554,10 @@ try
 catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
     ex is JsonException || ex is InvalidOperationException || ex is KeyNotFoundException ||
     ex is FormatException || ex is ArgumentException || ex is CryptographicException ||
-    ex is HttpRequestException || ex is OperationCanceledException || ex is BadImageFormatException ||
+#if !SCMM_OFFLINE
+    ex is HttpRequestException ||
+#endif
+    ex is OperationCanceledException || ex is BadImageFormatException ||
     ex is TypeLoadException || ex is MissingMethodException || ex is System.Reflection.ReflectionTypeLoadException)
 {
     Console.Error.WriteLine($"ERROR: {ex.Message}");
