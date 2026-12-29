@@ -1,4 +1,4 @@
-# Install and recover SCSE + SCMM 0.10.0
+# Install and recover SCSE + SCMM 0.10.1 preview
 
 This guide covers the **manual installation** on Windows x64. If Vortex owns your installation, use its [deployment and purge instructions](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/blob/main/docs/VORTEX.md). Mixing both methods can cause conflicts.
 
@@ -6,14 +6,18 @@ This guide covers the **manual installation** on Windows x64. If Vortex owns you
 
 1. Check that Sandcastle is the Steam version, build `27471280`. Close the game and let Steam finish any updates. Back up your saves and temporarily disable Steam Cloud for the first test.
 2. Install the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Download [BepInEx build 794](https://builds.bepinex.dev/projects/bepinex_be/794/). Choose `BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794+54792c7.zip` and leave it zipped.
-3. Download the combined ZIP and `SHA256SUMS.txt` from the [GitHub preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.0-preview). Verify its SHA-256 before extraction. For example, from your download directory run
+3. Download the combined ZIP and `SHA256SUMS.txt` from the [GitHub preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.1-preview). Verify its SHA-256 before extraction. For example, from your download directory run
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\Sandcastle-Modding-Ecosystem-v0.10.0-preview.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\Sandcastle-Modding-Ecosystem-v0.10.1-preview.zip'
 Get-Content -LiteralPath '.\SHA256SUMS.txt'
 ```
 
 Compare the hash with the line for the exact file you downloaded. Stop on any mismatch. Extract the framework to a new folder outside Steam. Keep the extracted folder for recovery.
+
+## Upgrading from the first preview
+
+The 0.10.1 package updates the desktop and command-line tools. Its in-game adapter, SDK and loader requirements are unchanged. To try the new manager with an existing installation, close the game, extract the full ZIP into a separate directory and open its manager. Keep the previous installation directory and journal. Do not run a second installer over an existing deployment.
 
 ## Install
 

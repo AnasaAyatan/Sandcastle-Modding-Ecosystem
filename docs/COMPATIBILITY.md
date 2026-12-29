@@ -1,5 +1,19 @@
 # Compatibility and updates
 
+## Check for a framework update
+
+In the desktop manager, use **Compatibility → Check for updates**. From the extracted package, run the equivalent PowerShell command.
+
+```powershell
+dotnet .\cli\SCMM.Cli.dll check-updates
+```
+
+The check reads up to 30 releases from this project's public GitHub API over HTTPS. It compares three-part numeric tags and recognizes both stable and preview releases. A stable build supersedes a preview at the same version. Only an uploaded combined ZIP with the expected repository URL, file name and SHA-256 qualifies. GitHub supplies the digest. A digest helps you compare download bytes and does not authenticate the author.
+
+The manager does not poll at startup. It sends no token, local paths, plugin inventory, save data or game fingerprint. GitHub receives ordinary connection details such as the source IP and the fixed application name. The request times out after 15 seconds and rejects redirects and responses over 2 MiB. A failed check leaves all local tools available.
+
+Release checks are independent of the signed game catalog. A newer framework release cannot approve a mod profile or unlock an unverified Steam build.
+
 ## Observed baseline
 
 Steam app 3216520, initial read-only audit 2026-12-20. The engine, platform, build

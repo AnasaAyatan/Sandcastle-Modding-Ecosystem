@@ -1,4 +1,4 @@
-# SCMM standalone Windows development preview — v0.10.0
+# SCMM desktop manager for Windows — v0.10.1 preview
 
 SCMM.Desktop is an original WinForms application targeting .NET 10 on Windows.
 It calls the same offline package, compatibility and recovery services as the
@@ -23,7 +23,7 @@ scripted WinForms event suite. Run:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-Desktop.ps1
 ```
 
-This starts the actual window and drives 62 checks in the WinForms message
+This starts the actual window and drives 65 checks in the WinForms message
 loop with programmatic button clicks, using scripted answers in place of native
 dialogs and real backend services. It creates only a fresh GUID-named
 temporary workspace with a fictional Steam installation, an original fixture
@@ -32,6 +32,10 @@ per-check outcomes and the workspace path, and fails on missing or invalid
 report, nonzero exit, or timeout. The real installation, saves, existing vaults,
 and actual loader are not used. No physical mouse or keyboard input, native
 dialog appearance, high-DPI layout, or accessibility is verified.
+
+## Online release checks
+
+Choose **Compatibility → Check for updates**. The manager displays the installed distribution, the newest recognized release and a copyable SHA-256 for the corresponding framework ZIP. Select **View release on GitHub** to open the official release page in your browser. Review the ZIP and checksum yourself. If a check fails, the link clears and local operations stay available. This action has no effect on the game build, profile approval or saved worlds.
 
 ## Compatibility
 

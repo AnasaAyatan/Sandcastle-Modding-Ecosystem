@@ -145,6 +145,7 @@ internal sealed partial class ManagerWindow : Form
     private Func<ReleaseCheck> getReleases = () => ReleaseUpdates.CheckAsync().GetAwaiter().GetResult();
     private readonly Label updateSummary = Caption("Check GitHub for SCSE + SCMM releases. No automatic installation.");
     private readonly Button openRelease;
+    private readonly TextBox releaseDigest = Field(readOnly: true);
     private ReleaseCheck? latestRelease;
 
     private void CheckForUpdates()
@@ -152,11 +153,15 @@ internal sealed partial class ManagerWindow : Form
         if (busy) return;
         latestRelease = null;
         openRelease.Enabled = false;
+        releaseDigest.Clear();
+        releaseDigest.Visible = false;
         updateSummary.Text = "Checking public releases on GitHub…";
         Run("Checking for updates", getReleases, result =>
         {
             latestRelease = result;
             openRelease.Enabled = true;
+            releaseDigest.Text = $"GitHub ZIP SHA-256: {result.Sha256}";
+            releaseDigest.Visible = true;
             updateSummary.Text = result.UpdateAvailable
                 ? $"Update available: {result.LatestTag}   ·   Installed: {result.InstalledTag}"
                 : $"No newer release found. Installed: {result.InstalledTag}   ·   GitHub: {result.LatestTag}";
@@ -183,6 +188,9 @@ internal sealed partial class ManagerWindow : Form
         openRelease.Enabled = false;
         AddRow(t, Actions(ButtonFor("Check for updates", CheckForUpdates), openRelease));
         AddRow(t, updateSummary);
+        releaseDigest.AccessibleName = "SHA-256 for the displayed GitHub release";
+        releaseDigest.Visible = false;
+        AddRow(t, releaseDigest);
         AddRow(t, Caption("Compare your installed Steam build and five game-file fingerprints with an observation catalog. This never loads game code."));
         PathRow(t, "Sandcastle Steam installation folder", gamePath, ButtonFor("Browse…", () => BrowseFolder(gamePath)));
         PathRow(t, "Observation catalog (bundled baseline or local JSON)", catalogPath, ButtonFor("Browse…", () => BrowseFile(catalogPath, "JSON catalog (*.json)|*.json")));

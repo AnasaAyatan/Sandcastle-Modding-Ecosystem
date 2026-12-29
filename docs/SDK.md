@@ -1,7 +1,6 @@
 # Draft SDK and mod profiles
 
-The unified product is 0.10.0; the provisional API remains 0.1.0. Both SCSE and SCMM
-share the product version. API versions describe the contract independently.
+The 0.10.1 distribution includes updated SCMM tools. SCSE's runtime contract stays at 0.10.0 and the plugin API stays at 0.1.0. Existing packages use the same SDK.
 
 ## Lifecycle contract
 

@@ -49,7 +49,7 @@ def assemble(source, build):
             raise ValueError(f"Missing PE header in {name}")
         files[name] = value
     if files["cli/SCMM.Infrastructure.dll"] != files["manager/SCMM.Infrastructure.dll"]:
-        raise ValueError("Offline infrastructure copies differ")
+        raise ValueError("SCMM infrastructure copies differ")
     for name in ("cli/SCMM.Infrastructure.dll", "manager/SCMM.Infrastructure.dll"):
         if b"ReleaseUpdates" not in files[name] or b"CatalogDownloader" not in files[name]:
             raise ValueError("Missing online update or catalog service")
@@ -64,7 +64,6 @@ def assemble(source, build):
              b"Review the download manually. The check cannot change the game, "
              b"approve plugins or mark a new Steam build as compatible.\n\n")
     guide = (PROJECT / "docs/RELEASE-CANDIDATE.md").read_text(encoding="utf-8")
-    guide = guide.replace("v0.10.0-preview", "v0.10.1-preview")
     files["README.md"] = title + guide.encode() + b"\n\n" + notices
     for name in ("SDK.md", "MANAGED-MODS.md"):
         files["sdk/" + name] = (PROJECT / "docs" / name).read_bytes()

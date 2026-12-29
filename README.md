@@ -2,7 +2,9 @@
 
 Build C# plugins for [Sandcastle](https://store.steampowered.com/app/3216520/) and manage them from one Windows download. The **Sandcastle Script Extender (SCSE)** loads approved plugins in dependency order. The **Sandcastle Mod Manager (SCMM)** lets you check what's running with **F9** and manage profiles, settings and backups on the desktop.
 
-**[Download v0.10.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.10.0-preview/Sandcastle-Modding-Ecosystem-v0.10.0-preview.zip)** · [Release notes and checksums](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.0-preview) · [Installation and recovery](docs/RELEASE-CANDIDATE.md) · [Plugin SDK](docs/SDK.md)
+**[Download v0.10.1 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.10.1-preview/Sandcastle-Modding-Ecosystem-v0.10.1-preview.zip)** · [Release notes and checksums](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.1-preview) · [Installation and recovery](docs/RELEASE-CANDIDATE.md) · [Plugin SDK](docs/SDK.md)
+
+**New in the online preview** — Open the desktop manager and choose **Compatibility → Check for updates**. SCMM checks the official GitHub releases on request. Choose **View release on GitHub** to review a download. Your profiles and saves stay local. SCSE remains at 0.10.0 with SDK API 0.1.0.
 
 ## Before you install
 
@@ -40,6 +42,6 @@ Only approve plugins you trust. They run with your Windows permissions. Changing
 
 The [C# SDK](docs/SDK.md) targets .NET Standard 2.1. API `0.1.0` provides lifecycle callbacks, logging, validated settings and read-only scene observations. Start with the [example plugins](examples/managed/ExamplePlugins.cs) and [package format](docs/MANAGED-MODS.md). Custom building pieces, asset injection, construction hooks and maps are outside this preview.
 
-[Build and test](docs/DEVELOPMENT.md) · [Compatibility](docs/COMPATIBILITY.md) · [Release verification](docs/PUBLIC-PREVIEW.md) · [Report an issue](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/issues)
+[Build and test](docs/DEVELOPMENT.md) · [Compatibility](docs/COMPATIBILITY.md) · [Release history](docs/RELEASE.md) · [Report an issue](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/issues)
 
 This unofficial community project is independent of Bubblebird Studio and Future Friends Games. The [MIT license](LICENSE) covers original project code and documentation. Game files, BepInEx and the .NET runtime are distributed separately.

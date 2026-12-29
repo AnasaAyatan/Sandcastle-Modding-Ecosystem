@@ -154,11 +154,12 @@ internal sealed partial class ManagerWindow
             "example.zip", new string('A', 64));
         await ClickButton(0, "Check for updates");
         Check("explicit update check leaves local state alone", updateSummary.Text.Contains("v99.0.0") &&
-            openRelease.Enabled && VerifyInitialState() && status.Text.Contains("GitHub"));
-        getReleases = () => throw new HttpRequestException("Synthetic outage");
+            openRelease.Enabled && releaseDigest.Text.EndsWith(new string('A', 64), StringComparison.Ordinal) &&
+            VerifyInitialState() && status.Text.Contains("GitHub"));
+        getReleases = () => throw new System.Net.Http.HttpRequestException("Synthetic outage");
         await ClickButton(0, "Check for updates");
         Check("failed check clears old link and preserves offline operation", latestRelease is null &&
-            !openRelease.Enabled && script.Errors.SequenceEqual(new[] { "Synthetic outage" }) && VerifyInitialState());
+            !openRelease.Enabled && releaseDigest.Text.Length == 0 && script.Errors.SequenceEqual(new[] { "Synthetic outage" }) && VerifyInitialState());
         script.Errors.Clear();
         getReleases = liveCheck;
 
