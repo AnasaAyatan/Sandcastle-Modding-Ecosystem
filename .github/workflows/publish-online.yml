@@ -1,0 +1,91 @@
+name: Publish online preview
+on:
+  push:
+    branches: ['publish/v0.10.1-preview']
+permissions:
+  contents: write
+  actions: read
+concurrency: publish-sandcastle-0-10-1-preview
+jobs:
+  release:
+    if: github.repository == 'AnasaAyatan/Sandcastle-Modding-Ecosystem' && github.ref == 'refs/heads/publish/v0.10.1-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v0.10.1-preview
+      TARGET: 375981a83251afc297935498316f3746aed13ce7
+      BUILD: "52418868472"
+      TESTS: "52418868803"
+    steps:
+      - name: Verify the release target and both test runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/git/ref/heads/release/online-0.10.1" --jq .object.sha)" = "$TARGET"
+          test "$(gh api "$repo/git/matching-refs/tags/$TAG" --jq length)" = 0
+          for run in "$BUILD" "$TESTS"; do
+            result="$(gh api "$repo/actions/runs/$run" --jq '[.head_sha, .conclusion] | join(" ")')"
+            test "$result" = "$TARGET success"
+          done
+      - name: Retrieve only the verified Windows artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD" --repo "$GITHUB_REPOSITORY" --name Sandcastle-online-preview-review --dir package
+          cd package
+          printf '%s  %s\n' '8E9F463EEAA4DE31C593776D115775DE202A073E32D8BFEC5EAAA8825A45DA45' "Sandcastle-Modding-Ecosystem-$TAG.zip" \
+            'FECF4706FD141F6ADC9037BCFD610A13732C705371928FC0D3EE7FC643EFDA27' 'Sandcastle-Vortex-Extension-v0.1.0.zip' > ../expected
+          cmp ../expected <(tr -d '\r' < SHA256SUMS.txt)
+          sha256sum --check --strict ../expected
+      - name: Publish the preview and verify its public downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/release/$TAG/RELEASE.md?ref=$GITHUB_SHA" --jq .content | base64 --decode > notes.md
+          test "$(git hash-object notes.md)" = '43e50dd644aa5fbd3085c37a20a6ae4483b3b386'
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" \
+            --prerelease --latest=false --title "Sandcastle Script Extender & Mod Manager 0.10.1 Preview" \
+            --notes-file notes.md "package/Sandcastle-Modding-Ecosystem-$TAG.zip" \
+            package/Sandcastle-Vortex-Extension-v0.1.0.zip package/SHA256SUMS.txt
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+          mkdir public-download
+          cd public-download
+          for name in "Sandcastle-Modding-Ecosystem-$TAG.zip" Sandcastle-Vortex-Extension-v0.1.0.zip SHA256SUMS.txt; do
+            curl -q --fail --silent --show-error --location --retry 3 --retry-all-errors \
+              -o "$name" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+          done
+          cmp ../package/SHA256SUMS.txt SHA256SUMS.txt
+          sha256sum --check --strict ../expected
+  confirm-online:
+    needs: release
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 6
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.404'
+      - name: Confirm the public ZIP recognizes its own release
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.10.1-preview/Sandcastle-Modding-Ecosystem-v0.10.1-preview.zip'
+          curl.exe -q -fsSL --retry 3 --output checked.zip "$url"
+          if ($LASTEXITCODE) { throw 'Anonymous download failed.' }
+          $actual = (Get-FileHash -LiteralPath checked.zip -Algorithm SHA256).Hash
+          if ($actual -ne '8E9F463EEAA4DE31C593776D115775DE202A073E32D8BFEC5EAAA8825A45DA45') { throw 'ZIP digest mismatch.' }
+          Expand-Archive -LiteralPath checked.zip -DestinationPath checked
+          for ($i=1; $i -le 4; $i++) {
+            $output = & dotnet .\checked\Sandcastle-Modding-Ecosystem\cli\SCMM.Cli.dll check-updates
+            if ($LASTEXITCODE -eq 0) {
+              $r = $output | ConvertFrom-Json
+              if ($r.InstalledTag -eq 'v0.10.1-preview' -and $r.LatestTag -eq $r.InstalledTag -and $r.UpdateAvailable -eq $false -and $r.Sha256 -eq $actual) {
+                Write-Host 'Verified public release check and ZIP digest.'
+                exit 0
+              }
+            }
+            if ($i -lt 4) { Start-Sleep -Seconds 15 }
+          }
+          throw 'The new release has not been confirmed through the public API.'
