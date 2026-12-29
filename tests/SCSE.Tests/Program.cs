@@ -154,6 +154,7 @@ finally
 Phase2Tests.Run(Test);
 Phase3Tests.Run(Test);
 Phase4Tests.Run(Test);
+ReleaseUpdateTests.Run(Test);
 Phase5Tests.Run(Test);
 DeploymentTests.Run(Test);
 SaveProtectionTests.Run(Test);

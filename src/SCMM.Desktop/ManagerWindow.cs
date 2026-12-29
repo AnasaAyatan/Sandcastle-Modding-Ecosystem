@@ -4,7 +4,7 @@ using Sandcastle.Mods.Sdk;
 
 namespace Sandcastle.Mods.Desktop;
 
-/// <summary>Offline GUI. The same validated services drive the terminal and desktop manager.
+/// <summary>Local manager with an on-demand GitHub release check. The same validated services drive the terminal and desktop manager.
 /// No game launch, in-process hooks, extraction, or game installation is exposed here.</summary>
 internal sealed partial class ManagerWindow : Form
 {
@@ -53,7 +53,7 @@ internal sealed partial class ManagerWindow : Form
     {
         this.dialogs = dialogs ?? new NativeManagerDialogs();
         this.inbox = inbox ?? UiDraftInbox.ForCurrentUser();
-        Text = $"Sandcastle Modding Ecosystem — SCMM {SdkInfo.ProductVersion}";
+        Text = $"Sandcastle Modding Ecosystem — SCMM {ReleaseUpdates.InstalledTag} · SCSE {SdkInfo.ProductVersion}";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 10F);
@@ -76,6 +76,7 @@ internal sealed partial class ManagerWindow : Form
         Controls.Add(root);
 
         catalogPath.Text = Path.Combine(AppContext.BaseDirectory, "compatibility", "builds.json");
+        openRelease = ButtonFor("View release on GitHub", OpenRelease);
         BuildCompatibilityPage();
         BuildPackagesPage();
         BuildRecoveryPage();
@@ -141,9 +142,47 @@ internal sealed partial class ManagerWindow : Form
         AddRow(table, row);
     }
 
+    private Func<ReleaseCheck> getReleases = () => ReleaseUpdates.CheckAsync().GetAwaiter().GetResult();
+    private readonly Label updateSummary = Caption("Check GitHub for SCSE + SCMM releases. No automatic installation.");
+    private readonly Button openRelease;
+    private ReleaseCheck? latestRelease;
+
+    private void CheckForUpdates()
+    {
+        if (busy) return;
+        latestRelease = null;
+        openRelease.Enabled = false;
+        updateSummary.Text = "Checking public releases on GitHub…";
+        Run("Checking for updates", getReleases, result =>
+        {
+            latestRelease = result;
+            openRelease.Enabled = true;
+            updateSummary.Text = result.UpdateAvailable
+                ? $"Update available: {result.LatestTag}   ·   Installed: {result.InstalledTag}"
+                : $"No newer release found. Installed: {result.InstalledTag}   ·   GitHub: {result.LatestTag}";
+        }, () => updateSummary.Text = "Update check unavailable. Local tools are still available.", online: true);
+    }
+
+    private void OpenRelease()
+    {
+        if (latestRelease is null) return;
+        try
+        {
+            using var browser = System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(latestRelease.ReleaseUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            dialogs.Error(this, $"Could not open your browser. Visit {latestRelease.ReleaseUrl}");
+        }
+    }
+
     private void BuildCompatibilityPage()
     {
         var t = Page("Compatibility");
+        openRelease.Enabled = false;
+        AddRow(t, Actions(ButtonFor("Check for updates", CheckForUpdates), openRelease));
+        AddRow(t, updateSummary);
         AddRow(t, Caption("Compare your installed Steam build and five game-file fingerprints with an observation catalog. This never loads game code."));
         PathRow(t, "Sandcastle Steam installation folder", gamePath, ButtonFor("Browse…", () => BrowseFolder(gamePath)));
         PathRow(t, "Observation catalog (bundled baseline or local JSON)", catalogPath, ButtonFor("Browse…", () => BrowseFile(catalogPath, "JSON catalog (*.json)|*.json")));
@@ -486,7 +525,7 @@ internal sealed partial class ManagerWindow : Form
     private void Problem(string message) => status.Text = message;
 
     // No UI access on worker threads. Keep paths and selected IDs immutable during work.
-    private async void Run<T>(string description, Func<T> operation, Action<T> display, Action? onError = null)
+    private async void Run<T>(string description, Func<T> operation, Action<T> display, Action? onError = null, bool online = false)
     {
         if (busy) return;
         busy = true;
@@ -497,7 +536,7 @@ internal sealed partial class ManagerWindow : Form
         {
             T result = await Task.Run(operation);
             display(result);
-            status.Text = description + " — completed (offline).";
+            status.Text = online ? "GitHub release check complete. No files changed." : description + " — completed (offline).";
         }
         catch (Exception ex)
         {

@@ -85,7 +85,7 @@ internal static class DesktopUiHarness
 // Windows message loop is running. Only dialogs are scripted; no backend service is mocked.
 internal sealed partial class ManagerWindow
 {
-    internal const int ExpectedUiChecks = 62;
+    internal const int ExpectedUiChecks = 65;
     private const string TestSettings = """
         {"schemaVersion":1,"settings":[
         {"key":"enabled","label":"Enabled","kind":"boolean","default":"true"},
@@ -147,6 +147,20 @@ internal sealed partial class ManagerWindow
             p.Id == "example.ui" && p.Enabled == enabled;
         bool Completed() => status.Text.EndsWith("completed (offline).", StringComparison.Ordinal);
         Check("initial window state", VerifyInitialState());
+        Check("no startup request or release link", latestRelease is null && !openRelease.Enabled);
+        var liveCheck = getReleases;
+        getReleases = () => new ReleaseCheck(ReleaseUpdates.InstalledTag, "v99.0.0", true,
+            "https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v99.0.0",
+            "example.zip", new string('A', 64));
+        await ClickButton(0, "Check for updates");
+        Check("explicit update check leaves local state alone", updateSummary.Text.Contains("v99.0.0") &&
+            openRelease.Enabled && VerifyInitialState() && status.Text.Contains("GitHub"));
+        getReleases = () => throw new HttpRequestException("Synthetic outage");
+        await ClickButton(0, "Check for updates");
+        Check("failed check clears old link and preserves offline operation", latestRelease is null &&
+            !openRelease.Enabled && script.Errors.SequenceEqual(new[] { "Synthetic outage" }) && VerifyInitialState());
+        script.Errors.Clear();
+        getReleases = liveCheck;
 
         var steam = Path.Combine(root, "steamapps");
         var game = Path.Combine(steam, "common", "Sandcastle");

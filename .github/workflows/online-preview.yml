@@ -1,0 +1,63 @@
+name: Check online distribution
+on:
+  push:
+    branches: ['release/online-0.10.1']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  online:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.404'
+      - name: Download public release without credentials
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory 'local/online' -Force | Out-Null
+          $base = 'https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.10.0-preview'
+          foreach ($name in 'Sandcastle-Modding-Ecosystem-v0.10.0-preview.zip','Sandcastle-Vortex-Extension-v0.1.0.zip','SHA256SUMS.txt') {
+            curl.exe -q --fail --location --retry 3 --silent --show-error --output "local/online/$name" "$base/$name"
+            if ($LASTEXITCODE) { throw "Public download failed for $name" }
+          }
+      - name: Build tools with release checks
+        run: |
+          dotnet publish src/SCMM.Cli -c Release --self-contained false -p:DebugType=None -o local/online/build/cli
+          if ($LASTEXITCODE) { throw 'CLI publish failed' }
+          dotnet publish src/SCMM.Desktop -c Release --self-contained false -p:DebugType=None -o local/online/build/manager
+          if ($LASTEXITCODE) { throw 'Manager publish failed' }
+          ./scripts/Test-Desktop.ps1 -SkipBuild
+      - name: Verify pinned inputs and assemble the online package
+        run: python scripts/package_online.py local/online
+      - name: Smoke test extracted tools and verify Vortex mapping
+        run: |
+          $pkg = 'local/online/verify/Sandcastle-Modding-Ecosystem'
+          $usage = & dotnet "$pkg/cli/SCMM.Cli.dll"
+          if ($LASTEXITCODE -or !($usage -match 'catalog-fetch') -or !($usage -match 'check-updates') -or !($usage -match 'catalog-import')) { throw 'Invalid online help' }
+          $result = & dotnet "$pkg/cli/SCMM.Cli.dll" check-updates
+          if ($LASTEXITCODE) { throw 'GitHub public API check failed' }
+          $release = $result | ConvertFrom-Json
+          if ($release.InstalledTag -ne 'v0.10.1-preview' -or $release.LatestTag -notmatch '^v[0-9]' -or $release.Sha256 -notmatch '^[A-F0-9]{64}$') { throw 'Unexpected update response' }
+          Write-Host "Public check succeeded for $($release.LatestTag)"
+          dotnet "$pkg/cli/SCMM.Cli.dll" plan 27471280 examples/manifests
+          if ($LASTEXITCODE) { throw 'Offline planning failed' }
+          dotnet "$pkg/cli/SCMM.Cli.dll" catalog-demo local/online/demo "$pkg/compatibility/builds.json"
+          if ($LASTEXITCODE) { throw 'Local catalog exercise failed' }
+          dotnet "$pkg/manager/SCMM.Desktop.dll" --self-test
+          if ($LASTEXITCODE) { throw 'Offline desktop self-test failed' }
+          node tests/vortex/check-package.js local/online/verify
+          if ($LASTEXITCODE) { throw 'Offline Vortex mapping failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sandcastle-online-preview-review
+          path: local/online/output/
+          if-no-files-found: error
+          retention-days: 30

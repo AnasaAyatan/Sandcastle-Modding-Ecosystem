@@ -50,6 +50,10 @@ try
 {
     switch (args)
     {
+        case ["check-updates"]:
+            Console.WriteLine(JsonSerializer.Serialize(await ReleaseUpdates.CheckAsync(),
+                new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
         case ["plan", var build, var directory]:
         {
             var inventory = ReadInventory(directory);
@@ -541,6 +545,7 @@ try
             Console.WriteLine("probe-installation-signed <steam-game-directory> <cache-directory> <trusted-public-key.pem>");
             Console.WriteLine("catalog-init|catalog-status <cache-directory> <trusted-public-key.pem>");
             Console.WriteLine("catalog-import <cache-directory> <trusted-public-key.pem> <signed-envelope.json>");
+            Console.WriteLine("check-updates");
             Console.WriteLine("catalog-fetch <cache-directory> <trusted-public-key.pem> <https-url>");
             Console.WriteLine("catalog-check-audit <cache-directory> <trusted-public-key.pem> <audit-json>");
             Console.WriteLine("catalog-demo <new-cache-directory> <baseline-json>");
