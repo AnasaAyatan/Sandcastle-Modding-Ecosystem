@@ -8,6 +8,8 @@ public sealed class PersistentLifecycle : IDisposable
     private readonly int owner = Environment.CurrentManagedThreadId;
     private readonly List<(IModPlugin Plugin, Context Context)> attempted = new();
     private readonly List<Subscription> subscriptions = new();
+    private readonly List<FrameSubscription> frames = new();
+    private long frameSequence;
     private readonly Action<string, string, string> log;
     private bool registrationOpen = true, stopping;
     private int sequence;
@@ -45,6 +47,9 @@ public sealed class PersistentLifecycle : IDisposable
                 plugin.Start();
                 session.Log(id,"start","complete");
             }
+            var orderedFrames = session.frames.OrderBy(s => session.attempted.FindIndex(p => p.Context.ModId == s.Id)).ToArray();
+            session.frames.Clear();
+            session.frames.AddRange(orderedFrames);
             session.registrationOpen = false;
             session.Running = true;
             return session;
@@ -75,6 +80,34 @@ public sealed class PersistentLifecycle : IDisposable
         }
     }
 
+    public void Frame(TimeSpan elapsed)
+    {
+        CheckThread();
+        if (!Running || stopping || frames.Count == 0) return;
+        var frame = new FrameUpdate(checked(++frameSequence), elapsed);
+        // Registration ends before dispatch. Tokens only clear their own callback.
+        foreach (var subscription in frames)
+        {
+            try { subscription.Handler?.Invoke(frame); }
+            catch (Exception error)
+            {
+                Log(subscription.Id, "frame-error", error.GetType().Name);
+                Dispose();
+                throw;
+            }
+        }
+    }
+
+    private sealed class FrameSubscription : IDisposable
+    {
+        private readonly PersistentLifecycle owner;
+        public string Id { get; }
+        public Action<FrameUpdate>? Handler { get; private set; }
+        public FrameSubscription(PersistentLifecycle owner, string id, Action<FrameUpdate> handler)
+        { this.owner = owner; Id = id; Handler = handler; }
+        public void Dispose() { owner.CheckThread(); Handler = null; }
+    }
+
     public void Dispose()
     {
         CheckThread();
@@ -92,6 +125,8 @@ public sealed class PersistentLifecycle : IDisposable
         }
         foreach (var subscription in subscriptions) subscription.Handler = null;
         subscriptions.Clear();
+        foreach (var frame in frames) frame.Dispose();
+        frames.Clear();
         attempted.Clear();
     }
 
@@ -113,7 +148,7 @@ public sealed class PersistentLifecycle : IDisposable
         { this.owner=owner; Id=id; Handler=handler; }
         public void Dispose() { owner.CheckThread(); Handler=null; }
     }
-    private sealed class Context : IModConfigurationContext, IModSceneContext
+    private sealed class Context : IModConfigurationContext, IModSceneContext, IModFrameContext
     {
         private readonly PersistentLifecycle owner;
         private readonly IReadOnlyDictionary<string,string> settings;
@@ -131,6 +166,16 @@ public sealed class PersistentLifecycle : IDisposable
         {
             if (Closed) throw new InvalidOperationException("Context closed.");
             return owner.Subscribe(ModId,handler);
+        }
+        public IDisposable SubscribeFrame(Action<FrameUpdate> handler)
+        {
+            owner.CheckThread();
+            if (Closed || !owner.registrationOpen || handler is null ||
+                owner.frames.Count >= 256 || owner.frames.Count(s => s.Id == ModId) >= 8)
+                throw new InvalidOperationException("Frame registration closed or subscription limit reached.");
+            var token = new FrameSubscription(owner, ModId, handler);
+            owner.frames.Add(token);
+            return token;
         }
         public void Log(ModLogLevel level,string message)
         {

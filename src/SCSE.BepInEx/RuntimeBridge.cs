@@ -55,6 +55,23 @@ internal static class RuntimeBridge
             Status="Runtime disabled — review profile or see BepInEx log.";
         }
     }
+    private static long previousTimestamp;
+    internal static void Frame()
+    {
+        if (session is not { Running: true } || stopped) return;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        var elapsed = previousTimestamp == 0 ? TimeSpan.Zero :
+            TimeSpan.FromSeconds((now - previousTimestamp) / (double)System.Diagnostics.Stopwatch.Frequency);
+        previousTimestamp = now;
+        try { session.Frame(elapsed); }
+        catch (Exception error)
+        {
+            log?.LogWarning("scse.runtime.frame-failed: " + error.GetType().Name);
+            Stop();
+            Status = "Plugin update failed. Session stopped. See BepInEx log.";
+        }
+    }
+
     internal static void Stop()
     {
         if(stopped) return;

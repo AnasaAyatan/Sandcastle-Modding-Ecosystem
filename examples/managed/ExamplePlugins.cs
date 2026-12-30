@@ -28,9 +28,15 @@ public sealed class ExtensionPlugin : IModPlugin
 {
     private IModContext? context;
     private IDisposable? sceneSubscription;
+    private IDisposable? frameSubscription;
     public void Initialize(IModContext value)
     {
         context = value;
+        if (value is IModFrameContext frames)
+            frameSubscription = frames.SubscribeFrame(frame =>
+            {
+                if (frame.Sequence == 1) value.Log(ModLogLevel.Information, "Extension received first update.");
+            });
         if (value is IModSceneContext scene)
             sceneSubscription = scene.SubscribeSceneObserved(o => value.Log(ModLogLevel.Information, "Extension observed scene: " + o.SceneName));
     }
@@ -38,6 +44,7 @@ public sealed class ExtensionPlugin : IModPlugin
     public void Stop()
     {
         sceneSubscription?.Dispose();
+        frameSubscription?.Dispose();
         context?.Log(ModLogLevel.Information, "Managed extension stopped.");
     }
 }

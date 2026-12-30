@@ -58,3 +58,36 @@ public void Stop() => observation?.Dispose();
 ```
 
 The released adapter observes the active scene on the UI thread after startup and again when the observed handle or name changes. This is a read-only snapshot. It exposes no Unity objects or writable game state. The offline simulator can supply synthetic observations. Dispose of subscriptions during cleanup.
+
+## Per-frame updates in 0.11
+
+The live host offers an optional capability through the existing plugin context.
+Keep a token field in your plugin. Register once during Initialize or Start.
+
+```csharp
+private IDisposable? updates;
+public void Initialize(IModContext context)
+{
+    if (context is IModFrameContext frames)
+        updates = frames.SubscribeFrame(frame =>
+        {
+            if (frame.Sequence == 1)
+                context.Log(ModLogLevel.Information, "First update received.");
+        });
+}
+public void Start() { }
+public void Stop() => updates?.Dispose();
+```
+
+Each Unity Update after startup sends one immutable value. Sequence starts at
+one. Elapsed is zero on the first frame and then measures wall time between
+callbacks. It can include pauses. It is unsuitable for physics integration.
+The event also runs at the title screen and with F9 closed. Dispatch is
+synchronous on the Unity thread in dependency order. Each plugin can register
+up to eight callbacks. Keep them short. Exceptions stop the session in reverse
+dependency order. Disposal cancels a callback. The offline simulator may omit
+this capability.
+
+The SDK assembly binding stays at 0.10.0.0 for existing binaries. Compile
+plugins that reference IModFrameContext with the 0.11 SDK and distribute them
+only to users of that version or later. API 0.1.0 remains the manifest baseline.

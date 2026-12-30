@@ -479,7 +479,7 @@ try
             return result.BaselineMatches ? 0 : 2;
         }
         default:
-            Console.WriteLine($"SCSE/SCMM {SdkInfo.ProductVersion} - offline prototype; API {SdkInfo.ApiVersion}");
+            Console.WriteLine($"SCSE/SCMM {SdkInfo.ProductVersion} preview, API {SdkInfo.ApiVersion}");
             Console.WriteLine("plan <steam-build-id> <manifest-directory>");
             Console.WriteLine("plan-profile <steam-build-id> <manifest-directory> <profile-json>");
             Console.WriteLine("simulate-example <steam-build-id> <manifest-directory>");

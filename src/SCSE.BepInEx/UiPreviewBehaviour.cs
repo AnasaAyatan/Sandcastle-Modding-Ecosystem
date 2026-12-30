@@ -237,6 +237,7 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
     }
 
 #if SCSE_RELEASE_RUNTIME
+    public void Update() => RuntimeBridge.Frame();
     public void OnApplicationQuit() => RuntimeBridge.Stop();
     public void OnDestroy() => RuntimeBridge.Stop();
 #endif

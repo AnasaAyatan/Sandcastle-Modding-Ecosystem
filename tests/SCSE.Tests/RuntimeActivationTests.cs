@@ -64,6 +64,9 @@ internal static class RuntimeActivationTests
             var log=new List<string>();
             using var session=ManagedPlugins.Start(parsed.Plan,parsed.Code,(id,phase,message)=>log.Add(id+"|"+phase+"|"+message));
             Check(session.Running && session.Count==2 && !log.Any(l=>l.Contains("|stop|")));
+            session.Frame(TimeSpan.Zero);
+            session.Frame(TimeSpan.FromMilliseconds(16));
+            Check(log.Count(l=>l.Contains("Extension received first update."))==1);
             session.Observe(1,"Beach"); session.Observe(2,"Second");
             Check(log.Count(l=>l.Contains("observed scene:",StringComparison.Ordinal))==4);
             session.Dispose();
