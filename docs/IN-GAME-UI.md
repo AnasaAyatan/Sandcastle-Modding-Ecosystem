@@ -2,6 +2,23 @@
 
 > Use the [0.11 controls](RELEASE-CANDIDATE.md#next-launch) for current builds. These notes cover past test builds. In the [public preview](../README.md), F9 toggles the manager and F2 stops the running session while the panel is visible.
 
+## 0.11 preview navigation
+
+The tester reported that the guided title-screen test worked. The requested sequence was **F9** to open SCMM, **F7** for Profiles, **F8** for Compatibility, **F6** for Library, **F1** for Next launch and **F9** to close. This is a manual report. The session summary was unavailable for independent checks of deployment, runtime activity and save changes.
+
+### Check persistence separately
+
+Use an approved test profile at the title screen with a verified backup. Keep saved worlds closed.
+
+1. Record the initial selection. With both sample plugins running, open **F9 → F1**, select **example.managed-extension** and press **F10**. Leave **example.managed-core** enabled because the extension depends on it.
+2. Press **F11** twice to confirm. The current session should stay unchanged. Exit normally and restart.
+3. Check **F9 → F6** for the running core and stopped extension. Confirm the extension is off under **F1**.
+4. Restore the original selection with **F10**, confirm with **F11** twice and restart. Check that both samples run again.
+
+An empty library is sufficient for navigation only. The [sample preparation script](../scripts/Exercise-ManagedMods.ps1) with **-PrepareOnly** creates a separate test vault without activating the samples. Only use it if you intend to review and approve that profile.
+
+## Earlier development trials
+
 The first live SCSE diagnostic trial on Steam build 27471280 succeeded.
 The UI is the next independently tested capability. Do not copy Sandcastle
 art, assets, scenes or menu layouts. Build an original SCMM interface and

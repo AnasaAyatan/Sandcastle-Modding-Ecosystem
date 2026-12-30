@@ -17,7 +17,7 @@ Choose **Compatibility → Check for updates** in the desktop manager to see new
 | Desktop tools | [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
 | Optional deployment | [Sandcastle extension 0.1.0 for Vortex](docs/VORTEX.md), previously tested with Vortex 2.11.0 |
 
-Back up your saves and close the game. Start with an empty profile at the title screen. The 0.10 series reached the title screen and ran two plugins. The 0.11 package has automated Windows checks and still needs an in-game test. **Existing worlds and construction physics remain untested.** If an update changes the game files, SCSE blocks managed activation until the build is reviewed.
+Back up your saves and close the game. Start with an empty profile at the title screen. The 0.11 preview passed automated Windows checks. A tester also [reported successful title-screen navigation](docs/IN-GAME-UI.md#011-preview-navigation). **Existing worlds and construction physics remain untested.** If an update changes the game files, SCSE blocks managed activation until the build is reviewed.
 
 ## Choose one installation method
 

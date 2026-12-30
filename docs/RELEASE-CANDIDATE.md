@@ -88,4 +88,4 @@ powershell.exe -NoProfile -File .\Install.ps1 -Action Recover -Session "$session
 
 Recovery moves recorded installation additions to quarantine. Your live saves stay in place. Keep your verified backup separate. If recovery reports a conflict, keep the journal and both copies until you understand the difference.
 
-Earlier builds reached the title screen and ran two managed plugins. The 0.11 adapter still needs a live game test. Existing saved worlds and construction physics remain untested. Unknown game fingerprints block managed activation.
+Earlier builds reached the title screen and ran two managed plugins. A tester reported successful menu navigation in 0.11. Persistence after restarting the game still needs a separate check. Existing saved worlds and construction physics remain untested. Unknown game fingerprints block managed activation.
