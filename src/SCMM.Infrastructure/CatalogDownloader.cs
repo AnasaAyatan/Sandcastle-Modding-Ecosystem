@@ -1,3 +1,4 @@
+#if !SCMM_NEXUS
 using System.Net;
 using System.Text;
 using System.Runtime.CompilerServices;
@@ -46,3 +47,5 @@ public static class CatalogDownloader
         return new UTF8Encoding(false, true).GetString(bytes.ToArray());
     }
 }
+
+#endif

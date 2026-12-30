@@ -1,4 +1,4 @@
-# Windows, .NET SDK 10, Node 22. Build outside the game. No game files are read.
+# Windows, .NET SDK 10, Node 22, Python 3.11+. Build outside the game. No game files are read.
 [CmdletBinding()]
 param([string]$InteropRoot, [string]$Destination)
 $ErrorActionPreference = 'Stop'
@@ -36,4 +36,23 @@ try {
     Invoke-PreviewDotnet build src/SCMM.Cli -c Release
     Invoke-PreviewDotnet run --project src/SCMM.Cli -c Release --no-build "--" stage-diagnostics $loaderZip $sha $adapter "$work/stage"
     Invoke-PreviewDotnet run --project src/SCMM.Cli -c Release --no-build "--" trial-rehearse-runtime "$work/stage"
+    $hashes = @{
+        'BepInEx.Core.dll' = '8C3FF9591881426EB4A271CDD1969EEC5B7E3F29F164EE070FBDDAED18A465AF'
+        'BepInEx.Unity.IL2CPP.dll' = 'E46B8D51D34F09317897AD0797302055E193C5FDAD7DD2CAC8710C41C28A76B7'
+    }
+    foreach ($name in $hashes.Keys) {
+        if ((Get-FileHash "$loader/BepInEx/core/$name").Hash -ne $hashes[$name]) { throw "Loader mismatch for $name" }
+    }
+    $addOn = 'Sandcastle-Vortex-Extension-v0.1.0.zip'
+    Get-PreviewDependency "https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.10.1-preview/$addOn" "$work/$addOn" 'fecf4706fd141f6adc9037bcfd610a13732c705371928fc0d3ee7fc643efda27'
+    foreach ($channel in 'GitHub','Nexus') {
+        $publish = @('-c','Release','--self-contained','false','-p:DebugType=None',"-p:Distribution=$channel")
+        Invoke-PreviewDotnet publish src/SCMM.Cli @publish -o "$work/$channel/cli"
+        Invoke-PreviewDotnet publish src/SCMM.Desktop @publish -o "$work/$channel/manager"
+    }
+    & python scripts/package_manager.py $work
+    if ($LASTEXITCODE) { throw 'Packaging failed' }
+    foreach ($channel in 'GitHub','Nexus') {
+        & "$PSScriptRoot/Test-ManagerPackage.ps1" -Work $work -Channel $channel
+    }
 } finally { Pop-Location }

@@ -11,6 +11,7 @@ public sealed record ReleaseCheck(string InstalledTag, string LatestTag, bool Up
 public static class ReleaseUpdates
 {
     public const string InstalledTag = "v0.11.0-preview";
+#if !SCMM_NEXUS
     private const string Repository = "AnasaAyatan/Sandcastle-Modding-Ecosystem";
     internal const string Endpoint = "https://api.github.com/repos/" + Repository + "/releases?per_page=30";
     private const string Releases = "https://github.com/" + Repository + "/releases/";
@@ -99,4 +100,5 @@ public static class ReleaseUpdates
         }
         return result ?? throw new InvalidDataException("No matching SCSE + SCMM release with a SHA-256 was found.");
     }
+#endif
 }

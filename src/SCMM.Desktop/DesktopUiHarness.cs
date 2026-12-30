@@ -147,6 +147,7 @@ internal sealed partial class ManagerWindow
             p.Id == "example.ui" && p.Enabled == enabled;
         bool Completed() => status.Text.EndsWith("completed (offline).", StringComparison.Ordinal);
         Check("initial window state", VerifyInitialState());
+#if !SCMM_NEXUS
         Check("no startup request or release link", latestRelease is null && !openRelease.Enabled);
         var liveCheck = getReleases;
         getReleases = () => new ReleaseCheck(ReleaseUpdates.InstalledTag, "v99.0.0", true,
@@ -162,6 +163,7 @@ internal sealed partial class ManagerWindow
             !openRelease.Enabled && releaseDigest.Text.Length == 0 && script.Errors.SequenceEqual(new[] { "Synthetic outage" }) && VerifyInitialState());
         script.Errors.Clear();
         getReleases = liveCheck;
+#endif
 
         var steam = Path.Combine(root, "steamapps");
         var game = Path.Combine(steam, "common", "Sandcastle");

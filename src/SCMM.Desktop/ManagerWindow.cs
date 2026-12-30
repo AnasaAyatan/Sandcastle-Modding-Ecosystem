@@ -76,7 +76,9 @@ internal sealed partial class ManagerWindow : Form
         Controls.Add(root);
 
         catalogPath.Text = Path.Combine(AppContext.BaseDirectory, "compatibility", "builds.json");
+#if !SCMM_NEXUS
         openRelease = ButtonFor("View release on GitHub", OpenRelease);
+#endif
         BuildCompatibilityPage();
         BuildPackagesPage();
         BuildRecoveryPage();
@@ -142,6 +144,7 @@ internal sealed partial class ManagerWindow : Form
         AddRow(table, row);
     }
 
+#if !SCMM_NEXUS
     private Func<ReleaseCheck> getReleases = () => ReleaseUpdates.CheckAsync().GetAwaiter().GetResult();
     private readonly Label updateSummary = Caption("Check GitHub for SCSE + SCMM releases. No automatic installation.");
     private readonly Button openRelease;
@@ -182,15 +185,18 @@ internal sealed partial class ManagerWindow : Form
         }
     }
 
+#endif
     private void BuildCompatibilityPage()
     {
         var t = Page("Compatibility");
+#if !SCMM_NEXUS
         openRelease.Enabled = false;
         AddRow(t, Actions(ButtonFor("Check for updates", CheckForUpdates), openRelease));
         AddRow(t, updateSummary);
         releaseDigest.AccessibleName = "SHA-256 for the displayed GitHub release";
         releaseDigest.Visible = false;
         AddRow(t, releaseDigest);
+#endif
         AddRow(t, Caption("Compare your installed Steam build and five game-file fingerprints with an observation catalog. This never loads game code."));
         PathRow(t, "Sandcastle Steam installation folder", gamePath, ButtonFor("Browse…", () => BrowseFolder(gamePath)));
         PathRow(t, "Observation catalog (bundled baseline or local JSON)", catalogPath, ButtonFor("Browse…", () => BrowseFile(catalogPath, "JSON catalog (*.json)|*.json")));
