@@ -19,6 +19,7 @@ internal sealed class LaunchOptions
     private readonly Dictionary<(string Hash, string Key), string> overrides = new();
     private readonly HashSet<string> enabled = new(StringComparer.Ordinal);
     private string previous = "";
+    private byte[] lastSaved = Array.Empty<byte>();
     public bool Dirty { get; private set; }
     public string ViewDigest => approved.Document.ViewSha256;
     public int Count => enabled.Count;
@@ -85,6 +86,16 @@ internal sealed class LaunchOptions
         Set(hash,def.Key,next);
     }
 
+    public void Undo()
+    {
+        var saved = Parse(approved, lastSaved);
+        enabled.Clear();
+        enabled.UnionWith(saved.enabled);
+        overrides.Clear();
+        foreach (var pair in saved.overrides) overrides.Add(pair.Key,pair.Value);
+        Dirty = false;
+    }
+
     public void Defaults()
     {
         overrides.Clear();
@@ -147,6 +158,7 @@ internal sealed class LaunchOptions
         }
         _ = result.Effective();
         result.previous = Hash(data);
+        result.lastSaved = data;
         result.Dirty = false;
         return result;
     }
@@ -197,6 +209,7 @@ internal sealed class LaunchOptions
             }
             File.Move(temp,path,true);
             previous = Hash(bytes);
+            lastSaved = bytes;
             Dirty = false;
         }
         finally { if (created && File.Exists(temp)) File.Delete(temp); }

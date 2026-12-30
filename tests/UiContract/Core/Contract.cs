@@ -23,5 +23,6 @@ namespace UnityEngine
 namespace UnityEngine.SceneManagement
 {
     public static class SceneManager { public static Scene GetActiveScene() => default; }
-    public struct Scene { public int handle => 0; public string name => string.Empty; }
+    public struct SceneHandle { public static implicit operator int(SceneHandle value) => 0; }
+    public struct Scene { public SceneHandle handle => default; public string name => string.Empty; }
 }

@@ -77,6 +77,9 @@ internal static partial class RuntimeActivationTests
                     values["mode"]=="wet" && values["caption"]=="Default");
                 Check(!copy.Dirty && source.Code[0].Settings["particles"]=="true");
                 copy.Defaults();
+                copy.Undo();
+                Check(!copy.Dirty && copy.Value(Hash,"mode")=="wet");
+                copy.Defaults();
                 Check(copy.Value(Hash,"caption")=="Mine" && copy.Value(Hash,"particles")=="true");
             }));
         test("next launch stale approval and simultaneous edits cannot overwrite newer selections", () =>
