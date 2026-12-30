@@ -1,0 +1,24 @@
+name: Verify manager preview
+on:
+  push:
+    branches: ['feature/manager-0.11', 'main']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.404'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the F9 adapter and verify bindings
+        shell: pwsh
+        run: ./scripts/Build-ManagerPreview.ps1
