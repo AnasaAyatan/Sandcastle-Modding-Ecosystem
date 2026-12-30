@@ -48,7 +48,8 @@ public sealed class DiagnosticPlugin : BasePlugin
             }));
 #if SCMM_UI_PREVIEW
             // Build-specific preview, not gameplay runtime activation.
-            if (result.BaselineMatches && result.BuildId == "27471280" &&
+            if (result.BaselineMatches && result.BuildId == ManagedPreviewContract.Build &&
+                DiagnosticContract.MatchesLoader(hashes["BepInEx.Core.dll"],hashes["BepInEx.Unity.IL2CPP.dll"]) &&
                 OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
             {
                 UiPreviewLog.Sink = Log;
@@ -68,7 +69,7 @@ public sealed class DiagnosticPlugin : BasePlugin
                     Log.LogWarning("scmm.ui-preview.registration-failed: " + error.GetType().Name);
                 }
             }
-            else Log.LogWarning("scmm.ui-preview.blocked: build or architecture mismatch");
+            else Log.LogWarning("scmm.ui-preview.blocked: check game build, x64 and loader 794. " + result.Reason);
 #endif
         }
         catch (Exception e)

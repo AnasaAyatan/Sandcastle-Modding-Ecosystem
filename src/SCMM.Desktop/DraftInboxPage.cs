@@ -38,7 +38,9 @@ internal sealed partial class ManagerWindow
                 string.Join("\r\n",review.Plan.Plugins.Select(p=>$"{p.Id} {p.Version} — {p.Assembly.Sha256}"))+
                 $"\r\nReview SHA-256: {review.ReviewSha256}";
             if(!Confirm("Approve the listed DLLs for execution inside the next compatible Sandcastle launch? "+
-                "Only approve code you trust. Mods run with your Windows permissions. Close the game first.\r\n"+
+                "Mods run with your Windows permissions. Close the game first.\r\n"+
+                "F9 can enable or disable these mods and adjust declared settings on future launches. "+
+                "Approving again resets any in-game overrides. Back up worlds before changing mods.\r\n"+
                 draftResult.Text)) return;
             // Run's previous invocation is busy until its display callback returns.
             BeginInvoke(new Action(()=>Run("Publishing approved runtime profile",

@@ -8,6 +8,7 @@ namespace Sandcastle.Mods.Infrastructure;
 
 public sealed record PackageInfo(string ArchiveSha256, ModManifest Manifest, int FileCount, long ExpandedBytes)
 {
+    internal string? Declaration { get; init; }
     public IReadOnlyList<ModSettingDefinition> Settings { get; init; } = Array.Empty<ModSettingDefinition>();
 }
 
@@ -53,6 +54,7 @@ public static class PackageInspector
         var names = new Dictionary<string, (string Exact, bool IsDirectory)>(StringComparer.OrdinalIgnoreCase);
         var explicitNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         ModManifest? manifest = null;
+        string? declaration = null;
         IReadOnlyList<ModSettingDefinition> settings = Array.Empty<ModSettingDefinition>();
         long total = 0;
         int files = 0, payloadFiles = 0;
@@ -130,14 +132,15 @@ public static class PackageInspector
                 {
                     var bytes = manifestBytes!.ToArray();
                     var offset = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
-                    settings = ModSettings.Read(new UTF8Encoding(false, true).GetString(bytes, offset, bytes.Length - offset));
+                    declaration = new UTF8Encoding(false, true).GetString(bytes, offset, bytes.Length - offset);
+                    settings = ModSettings.Read(declaration);
                 }
             }
         }
         if (manifest is null || payloadFiles == 0)
             throw new InvalidDataException("Package needs a root manifest.json and at least one payload file.");
         ValidateManifest(manifest);
-        return new PackageInfo(actualHash, manifest, files, total) { Settings = settings };
+        return new PackageInfo(actualHash, manifest, files, total) { Settings = settings, Declaration = declaration };
     }
 
     private static bool ValidId(string? value) => value is not null && ModId.IsMatch(value);

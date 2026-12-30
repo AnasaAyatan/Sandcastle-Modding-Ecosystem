@@ -5,7 +5,7 @@ using Sandcastle.Mods.ManagedHost;
 using Sandcastle.Mods.Runtime;
 using Sandcastle.Mods.Sdk;
 
-internal static class RuntimeActivationTests
+internal static partial class RuntimeActivationTests
 {
     private static readonly string Build=ManagedPreviewContract.Build;
     private static readonly string Core=ManagedPreviewContract.CoreId;
@@ -40,6 +40,7 @@ internal static class RuntimeActivationTests
     }
     public static void Run(Action<string,Action> test)
     {
+        LaunchTests(test);
         test("approved activation binds exact view and recomputes dependency order",()=>
         {
             var (view,doc)=Fixture(); var parsed=Parse(doc,view);

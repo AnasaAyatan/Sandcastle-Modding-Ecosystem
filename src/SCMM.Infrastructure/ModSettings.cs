@@ -55,7 +55,7 @@ public static class ModSettings
         if (Encoding.UTF8.GetByteCount(json) > MaxDeclarationBytes) throw new InvalidDataException("Settings declaration too large.");
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
         var root = doc.RootElement;
-        ManifestReader.RejectDuplicateProperties(root);
+        // Fields rejects duplicates on the root and every setting. All other fields are scalars or string lists.
         Fields(root, "schemaVersion", "settings");
         if (Int(root, "schemaVersion") != 1) throw new InvalidDataException("Unsupported settings schema.");
         var array = root.GetProperty("settings");

@@ -20,12 +20,12 @@ public static class RuntimeActivationPublisher
         {
             var item=review.Plugins.Single(p=>p.Id==code.Id);
             return new RuntimeActivationItem(prepared.Manifests.Single(m=>m.Id==code.Id),item.ArchiveSha256,
-                code.EntryType,item.Assembly.Sha256,code.Bytes,code.Settings.ToDictionary(k=>k.Key,v=>v.Value,StringComparer.Ordinal));
+                code.EntryType,item.Assembly.Sha256,code.Bytes,code.Settings.ToDictionary(k=>k.Key,v=>v.Value,StringComparer.Ordinal), prepared.Declarations[code.Id]);
         }).ToArray();
         var doc=new RuntimeActivationDocument(1,build,SdkInfo.ApiVersion,SdkInfo.ProductVersion,
             review.VaultKey,review.Profile,review.Revision,UiLibraryViewReader.Digest(view),prepared.Review.ReviewSha256,plugins);
         byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(doc);
-        _=RuntimeActivation.Parse(bytes,view);
+        var approved=RuntimeActivation.Parse(bytes,view);
         string root=UiLibraryViewReader.UserRoot();
         UiDraftInbox.RequireGameClosed();
         _=UiLibraryExporter.Publish(root,view);
@@ -46,6 +46,7 @@ public static class RuntimeActivationPublisher
                 file.Flush(true);
             }
             UiDraftInbox.RequireGameClosed();
+            LaunchOptions.Create(root,approved);
             File.Move(temp,path,true);
             File.Move(digestTemp,approval,true);
             return path;
@@ -63,7 +64,7 @@ public static class RuntimeActivationPublisher
                 !code.Bytes.SequenceEqual(prepared.Code[index].Bytes) ||
                 !code.Settings.OrderBy(p=>p.Key,StringComparer.Ordinal).SequenceEqual(prepared.Code[index].Settings.OrderBy(p=>p.Key,StringComparer.Ordinal))).Any())
             throw new InvalidDataException("Approved profile is stale; review and activate the current vault.");
-        return active;
+        return LaunchOptions.Load(UiLibraryViewReader.UserRoot(),active).Effective();
     }
 
     // Preserve old approved bytes for recovery instead of removing arbitrary files.

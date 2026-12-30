@@ -44,6 +44,8 @@
     <EmbeddedResource Condition="'$(EnableManagedPreview)' == 'true'" Include="../../examples/managed/bin/$(Configuration)/netstandard2.1/SCSE.Example.Managed.dll" LogicalName="SCSE.OriginalManagedSample.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(EnableReleaseRuntime)' == 'true'">
+    <Compile Include="../SCMM.Infrastructure/LaunchOptions.cs" Link="LaunchOptions.cs" />
+    <Compile Include="../SCMM.Infrastructure/ModSettings.cs" Link="ModSettings.cs" />
     <Compile Include="../SCMM.Infrastructure/RuntimeActivation.cs" Link="RuntimeActivation.cs" />
   </ItemGroup>
   <Target Name="RequireReleaseRuntime" BeforeTargets="PrepareForBuild" Condition="'$(EnableReleaseRuntime)' == 'true'">

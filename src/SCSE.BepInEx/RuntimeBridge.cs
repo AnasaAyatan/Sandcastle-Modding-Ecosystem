@@ -16,6 +16,7 @@ internal static class RuntimeBridge
     private static bool attempted, stopped;
     private static readonly HashSet<string> activeHashes=new(StringComparer.Ordinal);
     internal static bool IsActive(string hash)=>session is { Running:true } && activeHashes.Contains(hash);
+    internal static LaunchOptions? Options { get; private set; }
     private static int? lastHandle;
     private static string? lastName;
     internal static string Status { get; private set; }="Runtime unavailable.";
@@ -34,10 +35,20 @@ internal static class RuntimeBridge
             if(!attempted)
             {
                 attempted=true;
-                var activation=RuntimeActivation.ReadUser(target);
+                var source = RuntimeActivation.ReadUser(target);
+                var options = LaunchOptions.Load(UiLibraryViewReader.UserRoot(), source);
+                var activation = options.Effective();
+                Options = options;
+                if (activation.Code.Length == 0)
+                {
+                    Status = "All approved mods are off. Select mods for the next launch.";
+                    sink.LogInfo("scse.runtime.empty");
+                    return;
+                }
                 session=ManagedPlugins.Start(activation.Plan,activation.Code,(id,phase,message)=>
                     sink.LogInfo($"scse.runtime.mod: {id} | {phase} | {message}"));
-                foreach(var item in activation.Document.Plugins) activeHashes.Add(item.ArchiveSha256);
+                foreach (var item in activation.Document.Plugins)
+                    if (options.Enabled(item.ArchiveSha256)) activeHashes.Add(item.ArchiveSha256);
                 Status=$"{session.Count} SCSE mods active | F2: Stop session";
                 sink.LogInfo($"scse.runtime.started: profile={activation.Document.Profile} count={session.Count} review={activation.Document.ReviewSha256}");
             }
@@ -52,7 +63,12 @@ internal static class RuntimeBridge
         {
             sink.LogWarning("scse.runtime.blocked-or-failed: "+error.GetType().Name);
             Stop();
-            Status="Runtime disabled — review profile or see BepInEx log.";
+            Status = error switch
+            {
+                DirectoryNotFoundException or FileNotFoundException => "No launch plan. Approve a profile in the desktop manager.",
+                InvalidDataException => "Profile changed or invalid. Review and approve it again on the desktop.",
+                _ => "Runtime stopped. See the BepInEx log for details."
+            };
         }
     }
     private static long previousTimestamp;

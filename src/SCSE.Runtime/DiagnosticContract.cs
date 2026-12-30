@@ -8,6 +8,9 @@ public static class DiagnosticContract
     public const int SchemaVersion = 2;
     public const string EventName = "scse.diagnostic.preflight.v2";
     // Reviewed archive identity, not a compatibility or publisher-signature claim.
+    public static bool MatchesLoader(string core, string il2cpp) =>
+        core == "8C3FF9591881426EB4A271CDD1969EEC5B7E3F29F164EE070FBDDAED18A465AF" &&
+        il2cpp == "E46B8D51D34F09317897AD0797302055E193C5FDAD7DD2CAC8710C41C28A76B7";
     public const int ObservedLoaderBuild = 794;
     public const string ObservedLoaderArchive = "BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794+54792c7.zip";
     public const string ObservedLoaderUrl = "https://builds.bepinex.dev/projects/bepinex_be/794/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794%2B54792c7.zip";
