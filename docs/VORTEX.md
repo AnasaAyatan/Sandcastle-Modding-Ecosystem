@@ -110,8 +110,7 @@ test. No existing saved world was opened.
 - Purge verifier: all expected deployed files absent; original game files and
   non-log save bytes unchanged. Generated BepInEx interop, Unity libraries,
   logs, configs and Vortex bookkeeping remained and were reported, not deleted.
-- GitHub Actions for the tested source revision `34802d3`: successful
-  ([run 51939676841](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/actions/runs/51939676841)).
+- GitHub Actions passed for the tested [source revision `34802d3`](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/commit/34802d309ef7ec03271328ed224d03ab88b55c5b).
 - Combined ZIP SHA-256: `654E76B967ECD1B98668A1FC4ABADC2EC2E11C602C16B12943D1A6D4489836B4`.
 - Tested extension ZIP SHA-256: `FD25FEA51E9D2B13878B51EE81AA5A73CF90971E093E24B1272BB6248A5E880B`.
 

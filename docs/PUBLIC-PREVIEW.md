@@ -1,6 +1,6 @@
 # Public preview 0.10.0 verification record
 
-[Published on GitHub](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.0-preview). The [release workflow](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/actions/runs/52293808457) checked the release tag and downloaded all three assets to verify them. [Build and test](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/actions/runs/52293808416) also passed.
+[Published on GitHub](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.0-preview). The [release verification run](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/actions/runs/52660322660) checked the tag and verified the SHA-256 checksums of all three downloads. The [build and tests for this tag](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/actions/runs/52659930776) passed.
 
 The project is unofficial and independent of Bubblebird Studio, Future Friends
 Games, Valve, BepInEx and Nexus Mods. The MIT license covers original project
