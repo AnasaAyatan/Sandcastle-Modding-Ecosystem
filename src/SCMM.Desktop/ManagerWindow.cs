@@ -40,6 +40,7 @@ internal sealed partial class ManagerWindow : Form
     private readonly TextBox saveSource = Field();
     private readonly TextBox snapshotPath = Field();
     private readonly TextBox saveResult = Output();
+    private readonly CheckBox includeLaunch = new() { Text = "Use approved next launch including F1 changes for backup and comparison", AutoSize = true };
     private readonly CheckBox includeSavePlan = new() { Text = "Record current offline profile and planning build", AutoSize = true };
     private readonly TextBox diagnosticStagePath = Field();
     private readonly TextBox diagnosticLogPath = Field();
@@ -424,6 +425,13 @@ internal sealed partial class ManagerWindow : Form
         AddRow(t, Caption("Close Sandcastle and wait for Steam Cloud to finish. Backups copy the whole observed save folder without interpreting worlds."));
         PathRow(t, "BubblebirdStudio / Sandcastle save folder", saveSource, ButtonFor("Browse source…", () => BrowseFolder(saveSource)));
         AddRow(t, includeSavePlan);
+        AddRow(t, includeLaunch);
+        includeLaunch.CheckedChanged += (_, _) =>
+        {
+            if (includeLaunch.Checked) includeSavePlan.Checked = false;
+            includeSavePlan.Enabled = !includeLaunch.Checked;
+            saveResult.Clear();
+        };
         AddRow(t, Actions(ButtonFor("Create snapshot…", CreateSaveSnapshot)));
         PathRow(t, "Verified snapshot folder", snapshotPath, ButtonFor("Browse snapshot…", () => BrowseFolder(snapshotPath)));
         AddRow(t, Actions(ButtonFor("Verify snapshot", VerifySaveSnapshot), ButtonFor("Compare offline plan", CompareSaveSnapshot),
@@ -444,17 +452,19 @@ internal sealed partial class ManagerWindow : Form
     {
         string source = saveSource.Text.Trim();
         if (source.Length == 0) { Problem("Choose the save source folder."); return; }
-        string? vault = includeSavePlan.Checked ? openedVault : null;
+        bool nextLaunch = includeLaunch.Checked;
+        string? vault = includeSavePlan.Checked || nextLaunch ? openedVault : null;
         var revision = displayedRevision;
         string target = build.Text.Trim();
-        if (includeSavePlan.Checked && (vault is null || revision is null || target.Length == 0))
+        if ((includeSavePlan.Checked || nextLaunch) && (vault is null || revision is null || target.Length == 0))
         { Problem("Open and refresh a vault with a planning build, or uncheck record plan."); return; }
         string? parent = PickFolder("Choose a parent outside Steam and saves for a new verified snapshot");
         if (parent is null) return;
         string destination = Path.Combine(parent, "scmm-save-" + Guid.NewGuid().ToString("N"));
         if (!Confirm($"Copy the entire selected save folder to a new snapshot? No source files will be changed.{Environment.NewLine}{destination}")) return;
         Run("Creating save snapshot", () => SaveProtection.Create(source, destination,
-            vault is null ? null : PackageVault.Open(vault).CaptureSavePlan(target, revision)), report =>
+            vault is null ? null : nextLaunch ? SaveProtection.NextLaunch(vault,target,revision)
+                : PackageVault.Open(vault).CaptureSavePlan(target, revision)), report =>
         {
             snapshotPath.Text = report.Directory;
             ShowSaveReport(report);
@@ -476,9 +486,12 @@ internal sealed partial class ManagerWindow : Form
         string target = build.Text.Trim();
         if (path.Length == 0 || vault is null || revision is null || target.Length == 0)
         { Problem("Choose a snapshot and open or refresh a vault with a planning build."); return; }
+        bool nextLaunch = includeLaunch.Checked;
         Run("Comparing offline save plans", () => SaveProtection.Compare(SaveProtection.Verify(path).Plan,
+            nextLaunch ? SaveProtection.NextLaunch(vault,target,revision) :
             PackageVault.Open(vault).CaptureSavePlan(target, revision)), result =>
-            saveResult.Text = result.Status + Environment.NewLine + string.Join(Environment.NewLine, result.Warnings) +
+            saveResult.Text = (nextLaunch ? "Approved next launch" : "Vault selection") + Environment.NewLine +
+                result.Status + Environment.NewLine + string.Join(Environment.NewLine, result.Warnings) +
                 Environment.NewLine + "Runtime enabled: False", () => saveResult.Clear());
     }
 

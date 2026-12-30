@@ -33,6 +33,25 @@ internal static partial class RuntimeActivationTests
             }
             finally { Directory.Delete(dir,true); }
         }
+        test("save fingerprints include effective launch settings and selected dependency order", () =>
+            WithOptions((dir, source, options) =>
+            {
+                var full = SaveProtection.CaptureLaunch(source);
+                SavePlanContext Next() => SaveProtection.CaptureLaunch(options.Effective());
+                Check(SaveProtection.Compare(full, Next()).Status == "same-offline-plan");
+                Check(!JsonSerializer.Serialize(full).Contains("Mine",StringComparison.Ordinal));
+                options.Set(Hash,"size","2");
+                Check(SaveProtection.Compare(full, Next()).Warnings.Single().Contains("settings",StringComparison.Ordinal));
+                options.Toggle(Hash2);
+                options.SaveTo(dir,source.Document.ApprovalId);
+                var selected = SaveProtection.CaptureLaunch(LaunchOptions.Load(dir,source).Effective());
+                Check(selected.Mods.Single().Id == Core);
+                Check(SaveProtection.Compare(full,selected).Warnings.Any(s => s.Contains(Extra,StringComparison.Ordinal)));
+                options.Toggle(Hash);
+                Check(Next().Mods.Length == 0);
+                options.Defaults();
+                Check(SaveProtection.Compare(full, Next()).Status == "same-offline-plan");
+            }));
         test("next launch rejects broken dependency before writing and allows zero active mods", () =>
             WithOptions((dir, source, options) =>
             {

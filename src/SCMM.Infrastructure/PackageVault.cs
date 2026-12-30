@@ -428,9 +428,8 @@ public sealed class PackageVault
         {
             var package = packages.Single(p => p.Manifest.Id == id);
             // Hash only canonical effective configuration, not the raw plaintext values in the save manifest.
-            var values = EffectiveValues(current.Active, package).OrderBy(s => s.Definition.Key, StringComparer.Ordinal)
-                .Select(s => new { key = s.Definition.Key, value = s.Value }).ToArray();
-            var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(values)));
+            var digest = SaveProtection.SettingsDigest(EffectiveValues(current.Active, package)
+                .Select(s => new KeyValuePair<string,string>(s.Definition.Key,s.Value)));
             return new PlannedMod(id, package.Manifest.Version, package.ArchiveSha256, digest);
         }).ToArray();
         var context = new SavePlanContext(build, SdkInfo.ApiVersion, current.ActiveProfile, current.Revision, mods);

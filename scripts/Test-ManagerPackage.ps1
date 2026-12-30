@@ -20,7 +20,7 @@ if ($LASTEXITCODE) { throw "$Channel manager startup failed" }
 & node tests/vortex/check-package.js $folder
 if ($LASTEXITCODE) { throw "$Channel Vortex mapping failed" }
 $root = Join-Path $Work "scratch-$Channel"
-$source = Join-Path $root 'sample'
+$source = Join-Path $root 'sample/BubblebirdStudio/Sandcastle'
 $backup = Join-Path $root 'backup'
 $recovered = Join-Path $root 'recovered'
 New-Item -ItemType Directory -Path "$source/worlds/empty" | Out-Null

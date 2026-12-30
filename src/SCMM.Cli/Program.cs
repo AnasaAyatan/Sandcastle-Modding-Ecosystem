@@ -214,6 +214,20 @@ try
         {
             return PrintPlan(PackageVault.Open(root).Rollback(build));
         }
+        case ["save-backup-launch", var source, var destination, var vault, var build]:
+        {
+            var plan = SaveProtection.NextLaunch(vault,build);
+            Console.WriteLine(JsonSerializer.Serialize(SaveProtection.Create(source,destination,plan),
+                new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        case ["save-compare-launch", var snapshot, var vault, var build]:
+        {
+            var comparison = SaveProtection.Compare(SaveProtection.Verify(snapshot).Plan,
+                SaveProtection.NextLaunch(vault,build));
+            Console.WriteLine(JsonSerializer.Serialize(comparison, new JsonSerializerOptions { WriteIndented = true }));
+            return comparison.Status == "same-offline-plan" ? 0 : 2;
+        }
         case ["save-backup", var source, var destination]:
         {
             Console.WriteLine(JsonSerializer.Serialize(SaveProtection.Create(source, destination), new JsonSerializerOptions { WriteIndented = true }));
@@ -512,6 +526,8 @@ try
             Console.WriteLine("vault-set-setting <vault-directory> <sha256> <key> <value>");
             Console.WriteLine("vault-reset-settings <vault-directory> <sha256>");
             Console.WriteLine("vault-plan|vault-rollback <vault-directory> <steam-build-id>");
+            Console.WriteLine("save-backup-launch <save-directory> <new-snapshot-directory> <vault-directory> <steam-build-id>");
+            Console.WriteLine("save-compare-launch <snapshot-directory> <vault-directory> <steam-build-id>");
             Console.WriteLine("save-backup <save-directory> <new-snapshot-directory> [vault-directory steam-build-id]");
             Console.WriteLine("save-verify <snapshot-directory>");
             Console.WriteLine("save-compare <snapshot-directory> <vault-directory> <steam-build-id>");

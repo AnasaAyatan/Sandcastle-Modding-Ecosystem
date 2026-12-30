@@ -28,6 +28,36 @@ public sealed record SaveSnapshotReport(string Directory, string SnapshotId, int
 /// </summary>
 public static class SaveProtection
 {
+    internal static string SettingsDigest(IEnumerable<KeyValuePair<string,string>> settings)
+    {
+        var canonical = settings.OrderBy(s => s.Key,StringComparer.Ordinal)
+            .Select(s => new { key = s.Key, value = s.Value }).ToArray();
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(canonical)));
+    }
+
+    // Describe the approved selection for the next start, including changes made
+    // through F1. Do not infer which plugins created or last wrote a world.
+    public static SavePlanContext NextLaunch(string vault, string build, long? expectedRevision = null)
+    {
+        var active = RuntimeActivationPublisher.Verify(vault,build);
+        if (expectedRevision.HasValue && active.Document.Revision != expectedRevision.Value)
+            throw new InvalidDataException("Refresh the vault before checking the next launch.");
+        return CaptureLaunch(active);
+    }
+
+    internal static SavePlanContext CaptureLaunch(ActivatedManagedPlan effective)
+    {
+        var doc = effective.Document;
+        var mods = effective.Code.Select(code =>
+        {
+            var item = doc.Plugins.Single(p => p.Manifest.Id == code.Id);
+            return new PlannedMod(code.Id, item.Manifest.Version, item.ArchiveSha256, SettingsDigest(code.Settings));
+        }).ToArray();
+        var plan = new SavePlanContext(doc.BuildId,doc.ApiVersion,doc.Profile,doc.Revision,mods);
+        ValidatePlan(plan);
+        return plan;
+    }
+
     public const string ManifestName = "scmm-save.json";
     public const string PayloadName = "files";
     private const int MaxEntries = 4096;
