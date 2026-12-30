@@ -1,0 +1,304 @@
+# Windows PowerShell 5.1 and PowerShell 7. Runs independently of a checkout.
+[CmdletBinding()]
+param(
+    [ValidateSet('Guide','Audit','SelfTest')][string]$Mode='Guide',
+    [string]$GameDirectory='C:\Program Files (x86)\Steam\steamapps\common\Sandcastle',
+    [string]$SaveDirectory="$env:USERPROFILE\AppData\LocalLow\BubblebirdStudio\Sandcastle",
+    [string]$FrameworkZip,
+    [ValidateRange(10,600)][int]$StartupSeconds=150
+)
+$ErrorActionPreference='Stop'
+$releaseHash='D85D477C6D4104B854063073DAF5689C1ECFD04B7BC199393EB73D62CD8B968E'
+$releaseFile='Sandcastle-Modding-Ecosystem-v0.11.0-preview.zip'
+$releaseUrl="https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.11.0-preview/$releaseFile"
+$required=[ordered]@{
+    'BepInEx\core\BepInEx.Core.dll'='8C3FF9591881426EB4A271CDD1969EEC5B7E3F29F164EE070FBDDAED18A465AF'
+    'BepInEx\core\BepInEx.Unity.IL2CPP.dll'='E46B8D51D34F09317897AD0797302055E193C5FDAD7DD2CAC8710C41C28A76B7'
+    'BepInEx\plugins\SCSE\SCSE.BepInEx.dll'='289E702B531AB31631B0487DA40ADFFB64571DF63CE53F4447EEE8850679A6DA'
+    'BepInEx\plugins\SCSE\SCSE.Runtime.dll'='343597988425C103819B16B10FE98F70C8A93C76FE92EE7E87126604A328F68C'
+    'BepInEx\plugins\SCSE\SCSE.Sdk.dll'='0A7321FF798AB0CA7F516EC5C1EE8E6C7796FFC58EE87946EB3F80C2FDEE1110'
+}
+
+function Get-ScmmDeployment([string]$Game) {
+    foreach ($relative in (@($required.Keys)+@('winhttp.dll','doorstop_config.ini'))) {
+        $path=Join-Path $Game $relative
+        $state='Missing'
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            if (!$required.Contains($relative)) { $state='Present' }
+            elseif ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -eq $required[$relative]) { $state='Match' }
+            else { $state='Different' }
+        }
+        [pscustomobject]@{File=$relative; State=$state}
+    }
+}
+
+function Get-ScmmTools([string]$Folder) {
+    $zip=Join-Path $Folder $releaseFile
+    if ($FrameworkZip) { Copy-Item -LiteralPath $FrameworkZip -Destination $zip }
+    else { Invoke-WebRequest -Uri $releaseUrl -OutFile $zip -UseBasicParsing -TimeoutSec 120 }
+    if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $releaseHash) { throw 'Wrong release ZIP. Do not use it.' }
+    Expand-Archive -LiteralPath $zip -DestinationPath "$Folder\tools"
+    $base="$Folder\tools\Sandcastle-Modding-Ecosystem"
+    & dotnet "$base\manager\SCMM.Desktop.dll" --self-test | Out-Host
+    if ($LASTEXITCODE) { throw 'Desktop startup failed. Check .NET 10 Desktop Runtime x64.' }
+    Write-Host '[PASS] v0.11.0 preview checksum and desktop self-test'
+    return $base
+}
+
+function Invoke-ScmmReport {
+    $json=& dotnet "$cli" @args
+    if ($LASTEXITCODE -ne 0) { throw "SCMM command failed ($($args[0])). Inspect the message above." }
+    return (($json -join [Environment]::NewLine) | ConvertFrom-Json)
+}
+
+function Assert-ScmmGame {
+    $json=& dotnet "$cli" probe-installation $GameDirectory "$package\compatibility\builds.json"
+    $code=$LASTEXITCODE
+    $probe=($json -join [Environment]::NewLine) | ConvertFrom-Json
+    if ($code -ne 0 -or $probe.BuildId -ne '27471280' -or $probe.BaselineMatches -ne $true) {
+        throw "Steam build $($probe.BuildId) did not match the observed game files. $($probe.Reason)"
+    }
+    Write-Host '[PASS] Steam build 27471280 and five observed game files'
+}
+
+function New-ScmmSnapshot([string]$Folder) {
+    $copy=Invoke-ScmmReport save-backup $SaveDirectory $Folder
+    $verified=Invoke-ScmmReport save-verify $Folder
+    if (!$copy.SnapshotId -or $copy.SnapshotId -ne $verified.SnapshotId -or $verified.Status -ne 'verified-byte-copy') {
+        throw 'Backup verification failed.'
+    }
+    Write-Host "[PASS] $($verified.FileCount) files verified in $Folder"
+    return (Get-Content -LiteralPath "$Folder\scmm-save.json" -Raw -Encoding UTF8 | ConvertFrom-Json)
+}
+
+function Compare-ScmmSaves($Before,$After) {
+    $old=@{}; $new=@{}
+    foreach ($file in $Before.files) { $old[$file.path]=$file.sha256 }
+    foreach ($file in $After.files) { $new[$file.path]=$file.sha256 }
+    $names=@($old.Keys)+@($new.Keys)
+    $changed=@($names | Sort-Object -Unique | Where-Object {
+        $_ -notin @('Player.log','Player-prev.log') -and $old[$_] -ne $new[$_]
+    })
+    [pscustomobject]@{
+        ChangedNonLogFiles=$changed.Count
+        ProfileChanged=($changed -contains 'Game.profile')
+        PreferencesChanged=($changed -contains 'Game.preferences')
+        OtherChanges=@($changed | Where-Object { $_ -notin @('Game.profile','Game.preferences') }).Count
+        DirectoryChanges=(($Before.directories -join '|') -cne ($After.directories -join '|'))
+    }
+}
+
+function Read-ScmmLog([string]$Path) {
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    if ((Get-Item -LiteralPath $Path).Length -gt 16MB) { throw 'Log exceeds 16 MB. Review it locally.' }
+    try {
+        $stream=[IO.File]::Open($Path,'Open','Read',([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        try {
+            $reader=[IO.StreamReader]::new($stream)
+            try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+        } finally { $stream.Dispose() }
+    } catch [IO.IOException] { return '' }
+}
+
+function Get-ScmmSignals([string]$Text,[int]$ProcessNumber,[datetime]$Started,[string]$PriorRun) {
+    $prefix='(?m)^\[Info[ ]*:[ ]*SCSE & SCMM Diagnostics\][ ]*'
+    $headers=[regex]::Matches($Text,$prefix+'(\{[^\r\n]*"scse\.diagnostic\.preflight\.v2"[^\r\n]*\})')
+    if ($headers.Count -eq 0) { return }
+    $header=$headers[$headers.Count-1]
+    try {
+        $meta=$header.Groups[1].Value | ConvertFrom-Json
+        if ($meta.observedUtc -is [datetime]) { $utc=$meta.observedUtc.ToUniversalTime() }
+        else { $utc=[datetimeoffset]::Parse($meta.observedUtc).UtcDateTime }
+    } catch { return }
+    if ($meta.processId -ne $ProcessNumber -or $utc -lt $Started.ToUniversalTime().AddSeconds(-2) -or
+        $meta.runId -notmatch '^[a-f0-9]{32}$' -or $meta.runId -eq $PriorRun) { return }
+    $identity=($meta.productVersion -eq '0.11.0' -and $meta.buildId -eq '27471280' -and
+        $meta.baselineMatches -eq $true -and $meta.processArchitecture -eq 'X64')
+    foreach ($relative in $required.Keys) {
+        $name=Split-Path $relative -Leaf
+        if ($meta.assemblyHashes.$name -ne $required[$relative]) { $identity=$false }
+    }
+    $run=$Text.Substring($header.Index)
+    $events=@([regex]::Matches($run,$prefix+'([^\r\n]+)') | ForEach-Object { $_.Groups[1].Value })
+    $startedEvent=$events | Where-Object { $_ -match '^scse\.runtime\.started: ' } | Select-Object -First 1
+    $count=$null
+    if ($startedEvent -match ' count=(\d+) ') { $count=[int]$Matches[1] }
+    if ($events -contains 'scse.runtime.empty') { $count=0 }
+    $missing=@('Profiles','Compatibility','Library','NextLaunch' | Where-Object { $events -notcontains "scmm.ui-preview.page: $_" })
+    $f9Open=($run -match 'scmm\.ui-preview\.hotkey: F9\r?\n\[Info\s*:\s*SCSE & SCMM Diagnostics\] scmm\.ui-preview\.opened')
+    $f9Close=($run -match 'scmm\.ui-preview\.hotkey: F9\r?\n\[Info\s*:\s*SCSE & SCMM Diagnostics\] scmm\.ui-preview\.closed')
+    $issues=[regex]::Matches($run,'(?im)^\[(?:Error|Fatal)\s*:|^\[Warning\s*:\s*SCSE & SCMM Diagnostics\].*(?:ui-preview\.(?:failed|blocked|registration-failed|pointer-unavailable|keyboard-unavailable)|launch\.rejected|runtime\.frame-failed)').Count
+    $gui=$events -contains 'scmm.ui-preview.gui-callback'
+    [pscustomobject][ordered]@{
+        RunId=$meta.runId; IdentityMatches=$identity; GUI=$gui
+        F9Open=$f9Open; F9Close=$f9Close; MissingPages=($missing -join ', ')
+        NavigationPassed=($identity -and $gui -and $f9Open -and $f9Close -and !$missing.Count -and !$issues)
+        StartedPlugins=$count; RuntimeBlockedOrFailed=($run -match 'scse\.runtime\.blocked-or-failed:')
+        SelectionSaved=[bool]($events -match '^scmm\.launch\.saved count=')
+        StopObserved=($events -contains 'scse.runtime.stopped'); Errors=$issues
+    }
+}
+
+function Watch-ScmmGame([System.Diagnostics.Process]$GameProcess,[string]$OldRun) {
+    $start=$GameProcess.StartTime
+    $number=$GameProcess.Id
+    $last=''
+    $logPath=Join-Path $GameDirectory 'BepInEx\LogOutput.log'
+    Write-Host 'At the title screen press F9, F7, F8, F6, F1, then F9. Pause briefly between keys.'
+    Write-Host 'Keep existing worlds closed. Exit Sandcastle normally when done.'
+    $reported=$false
+    do {
+        $done=$GameProcess.HasExited
+        $text=Read-ScmmLog $logPath
+        $signals=Get-ScmmSignals $text $number $start $OldRun
+        if ($signals) {
+            $state=$signals | ConvertTo-Json -Compress
+            if ($state -ne $last) {
+                Write-Host $state
+                $last=$state
+                if (!$signals.IdentityMatches -or $signals.Errors) {
+                    Write-Warning 'Runtime mismatch or error. Exit normally and inspect the report.'
+                }
+            }
+        } elseif (!$reported -and ((Get-Date)-$start).TotalSeconds -gt 90) {
+            Write-Warning 'No matching preflight yet. If startup stalled, exit normally. Do not force-close from this script.'
+            $reported=$true
+        }
+        if (!$done) { Start-Sleep -Milliseconds 950 }
+    } until ($done)
+    return $signals
+}
+
+function Assert-ScmmClosed {
+    if (Get-Process -Name Sandcastle -ErrorAction SilentlyContinue) { throw 'Close Sandcastle before continuing.' }
+}
+
+function Start-ScmmTest {
+    if (!(Test-Path -LiteralPath "$GameDirectory\Sandcastle.exe" -PathType Leaf)) { throw 'Sandcastle.exe missing. Specify -GameDirectory.' }
+    $deployment=@(Get-ScmmDeployment $GameDirectory)
+    $deployment | Format-Table -AutoSize | Out-Host
+    $running=@(Get-Process -Name Sandcastle -ErrorAction SilentlyContinue)
+    $vortex=Test-Path -LiteralPath "$GameDirectory\SCMM-Vortex\Framework"
+    $approval=Test-Path -LiteralPath "$env:LOCALAPPDATA\SandcastleModdingEcosystem\runtime-activation.json"
+    Write-Host "Vortex framework folder: $vortex | Game running: $([bool]$running.Count) | Approval file present: $approval"
+    if ($Mode -eq 'Audit') { return }
+    Assert-ScmmClosed
+    $homeFolder=[Environment]::GetFolderPath('MyDocuments')
+    if (!$homeFolder) { throw 'Documents folder unavailable.' }
+    $folder=Join-Path $homeFolder ("Sandcastle-Save-Backups\test-011-"+[guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    Write-Host "Private test folder: $folder"
+    $package=Get-ScmmTools $folder
+    $cli=Join-Path $package 'cli\SCMM.Cli.dll'
+    Assert-ScmmGame
+    $before=New-ScmmSnapshot "$folder\before"
+    if ($deployment | Where-Object { $_.State -in @('Missing','Different') }) {
+        Write-Host "Combined framework ZIP: $folder\$releaseFile"
+        Write-Host 'For Vortex: close the game, disable the older framework, install the new framework ZIP and deploy.'
+        Write-Host 'Keep only the original Unity.IL2CPP-win-x64 BepInEx 794 loader enabled. Stop on file conflicts.'
+        Write-Host 'For a manual install use the previous recovery session first. Never mix installers.'
+        Write-Host 'Manual installation and upgrade instructions are in the extracted README.md.'
+        Invoke-Item -LiteralPath $folder
+        $null=Read-Host 'Press Enter after deployment finishes and Vortex is closed, or Ctrl+C to pause'
+        Assert-ScmmClosed
+        $deployment=@(Get-ScmmDeployment $GameDirectory)
+        $deployment | Format-Table -AutoSize | Out-Host
+        if ($deployment | Where-Object { $_.State -in @('Missing','Different') }) { throw 'Deployment incomplete. Do not launch.' }
+        Assert-ScmmGame
+    }
+
+    $prior=Read-ScmmLog "$GameDirectory\BepInEx\LogOutput.log"
+    $oldRun=''
+    $ids=[regex]::Matches($prior,'"runId":"([a-f0-9]{32})"')
+    if ($ids.Count) { $oldRun=$ids[$ids.Count-1].Groups[1].Value }
+    Write-Host 'Only launch if Steam Cloud is paused, no update is pending and you trust all enabled plugins.'
+    Write-Host 'The game may update preferences and profiles. The test never enables mods or restores saves.'
+    if ((Read-Host 'Type PLAY to start through Steam, or Enter to finish with the backup only') -cne 'PLAY') { return }
+    Assert-ScmmClosed
+    $null=Invoke-ScmmReport save-verify "$folder\before"
+    $ready=New-ScmmSnapshot "$folder\at-launch"
+    $delta=Compare-ScmmSaves $before $ready
+    if ($delta.ChangedNonLogFiles -or $delta.DirectoryChanges) { throw 'Saves changed during preparation. Check both snapshots before launch.' }
+    Assert-ScmmGame
+    if (Get-ScmmDeployment $GameDirectory | Where-Object { $_.State -in @('Missing','Different') }) { throw 'Deployment changed.' }
+    Assert-ScmmClosed
+    Start-Process 'steam://rungameid/3216520'
+    $deadline=(Get-Date).AddSeconds($StartupSeconds)
+    do {
+        Start-Sleep -Milliseconds 600
+        $found=@(Get-Process Sandcastle -ErrorAction SilentlyContinue)
+    } until ($found.Count -or (Get-Date) -gt $deadline)
+    if ($found.Count -ne 1) { throw 'Could not identify one Sandcastle process. Check Steam and close the game normally if it starts.' }
+    if ($found[0].Path -ne (Get-Item -LiteralPath "$GameDirectory\Sandcastle.exe").FullName) {
+        throw 'Steam opened a different Sandcastle installation. Exit normally.'
+    }
+    $evidence=Watch-ScmmGame $found[0] $oldRun
+    Assert-ScmmClosed
+    $after=New-ScmmSnapshot "$folder\after"
+    $null=Invoke-ScmmReport save-verify "$folder\before"
+    $difference=Compare-ScmmSaves $before $after
+    $summary=[ordered]@{
+        Build='27471280'; Framework='0.11.0'; VerifiedBackups=$true
+        FreshPreflight=($null -ne $evidence); Session=$evidence; SaveChanges=$difference
+    } | ConvertTo-Json -Depth 5
+    Set-Content -LiteralPath "$folder\summary.json" -Encoding UTF8 -Value $summary
+    Write-Host 'SCMM TEST SUMMARY'
+    Write-Host $summary
+    if (!$evidence) { Write-Warning 'No fresh log matched this game process. The UI test is inconclusive.' }
+    if ($difference.ChangedNonLogFiles -or $difference.DirectoryChanges) { Write-Warning 'Inspect the local snapshots before further testing. Nothing has been restored.' }
+    Write-Host "Private snapshots and summary: $folder"
+}
+
+function Test-ScmmWatcher {
+    $folder=Join-Path ([IO.Path]::GetTempPath()) ('scmm-watch-'+[guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    $package=Get-ScmmTools $folder
+    $cli=Join-Path $package 'cli\SCMM.Cli.dll'
+    $fake=Join-Path $folder 'fixture'
+    $SaveDirectory=Join-Path $fake 'BubblebirdStudio\Sandcastle'
+    New-Item -ItemType Directory -Path $SaveDirectory | Out-Null
+    if (@(Get-ScmmDeployment $fake | Where-Object State -eq 'Missing').Count -ne 7) { throw 'Missing deployment check failed' }
+    New-Item -ItemType Directory -Path "$fake\BepInEx\plugins\SCSE" | Out-Null
+    Copy-Item "$package\adapter\*.dll" "$fake\BepInEx\plugins\SCSE"
+    if (@(Get-ScmmDeployment $fake | Where-Object State -eq 'Match').Count -ne 3) { throw 'Release DLL mismatch' }
+    Set-Content "$fake\BepInEx\plugins\SCSE\SCSE.Runtime.dll" 'sample'
+    if (@(Get-ScmmDeployment $fake | Where-Object State -eq 'Different').Count -ne 1) { throw 'Unexpected DLL accepted' }
+    Set-Content "$SaveDirectory\Game.profile" 'sample'
+    $one=New-ScmmSnapshot "$folder\one"
+    Set-Content "$SaveDirectory\Player.log" 'log'
+    $two=New-ScmmSnapshot "$folder\two"
+    if ((Compare-ScmmSaves $one $two).ChangedNonLogFiles) { throw 'Log changes were misclassified' }
+    Set-Content "$SaveDirectory\Game.profile" 'changed'
+    Set-Content "$SaveDirectory\castle.dat" 'sample'
+    $three=New-ScmmSnapshot "$folder\three"
+    $d=Compare-ScmmSaves $two $three
+    if (!$d.ProfileChanged -or $d.OtherChanges -ne 1) { throw 'Save comparison failed' }
+
+    $hashes=@{}
+    foreach ($key in $required.Keys) { $hashes[(Split-Path $key -Leaf)]=$required[$key] }
+    $now=[datetime]::UtcNow
+    $id=[guid]::NewGuid().ToString('N')
+    $line=@{
+        eventName='scse.diagnostic.preflight.v2'; observedUtc=$now.ToString('o'); runId=$id; processId=712
+        buildId='27471280'; productVersion='0.11.0'; processArchitecture='X64'; baselineMatches=$true; assemblyHashes=$hashes
+    } | ConvertTo-Json -Compress
+    $prefix='[Info   :SCSE & SCMM Diagnostics] '
+    $events=@($line,'scmm.ui-preview.gui-callback','scmm.ui-preview.hotkey: F9','scmm.ui-preview.opened',
+        'scmm.ui-preview.page: Profiles','scmm.ui-preview.page: Compatibility','scmm.ui-preview.page: Library',
+        'scmm.ui-preview.page: NextLaunch','scse.runtime.started: profile=demo count=2 review=sample',
+        'scmm.ui-preview.hotkey: F9','scmm.ui-preview.closed')
+    $log=Join-Path $folder 'test.log'
+    $events | ForEach-Object { $prefix+$_ } | Set-Content -LiteralPath $log -Encoding UTF8
+    $raw=Read-ScmmLog $log
+    $observed=Get-ScmmSignals $raw 712 $now ''
+    if (!$observed.NavigationPassed -or $observed.StartedPlugins -ne 2 -or $observed.SelectionSaved) { throw 'Valid session failed' }
+    if (Get-ScmmSignals $raw 712 $now $id) { throw 'Stale run accepted' }
+    if (Get-ScmmSignals $raw 999 $now '') { throw 'Stale process accepted' }
+    if (Get-ScmmSignals $raw 712 ($now.AddMinutes(1)) '') { throw 'Stale timestamp accepted' }
+    if ((Get-ScmmSignals ($raw.Replace('0.11.0','0.10.0')) 712 $now '').NavigationPassed) { throw 'Old framework accepted' }
+    if ((Get-ScmmSignals ($raw.Replace('NextLaunch','Library')) 712 $now '').NavigationPassed) { throw 'Missing tab accepted' }
+    if ((Get-ScmmSignals ($raw+'[Fatal  : BepInEx] sample') 712 $now '').NavigationPassed) { throw 'Fatal log accepted' }
+    Write-Host "[PASS] PowerShell $($PSVersionTable.PSVersion) deployment, snapshots and log checks"
+}
+
+if ($Mode -eq 'SelfTest') { Test-ScmmWatcher } else { Start-ScmmTest }
