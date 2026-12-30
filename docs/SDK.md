@@ -1,6 +1,6 @@
 # Draft SDK and mod profiles
 
-The 0.10.1 distribution includes updated SCMM tools. SCSE's runtime contract stays at 0.10.0 and the plugin API stays at 0.1.0. Existing packages use the same SDK.
+SCSE 0.11.0 keeps plugin API 0.1.0 and adds the optional frame callback described below. Build against the included SCSE.Sdk.dll. Plugins using the new interface require SCSE 0.11 or later.
 
 ## Lifecycle contract
 

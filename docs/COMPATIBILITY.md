@@ -2,6 +2,8 @@
 
 ## Check for a framework update
 
+These instructions apply to the GitHub distribution. The Nexus review build supports local imports only. Both require a matching Steam build and catalog fingerprint, the observed loader libraries and a current desktop approval before loading managed plugins. A new approval restores the desktop selections and settings.
+
 In the desktop manager, use **Compatibility → Check for updates**. From the extracted package, run the equivalent PowerShell command.
 
 ```powershell

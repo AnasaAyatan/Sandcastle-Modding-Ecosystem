@@ -1,5 +1,22 @@
 # Build and test on Windows
 
+## Reproduce the 0.11 preview on Windows
+
+From a clean checkout, use Windows x64, PowerShell 7, .NET SDK 10.0.404, Python 3.12 and Node 22. Start in the repository root.
+
+~~~powershell
+$work = Join-Path $PWD ("local/preview-" + [guid]::NewGuid().ToString("N"))
+./scripts/Build-ManagerPreview.ps1 -Destination "$work"
+if ($?) { Get-ChildItem -Recurse -File -LiteralPath "$work/output" }
+~~~
+
+The script downloads the pinned loader, previous combined package and optional Vortex ZIP. It verifies SHA-256 and reads the previous package for its layout, two framework-dependent executable hosts, license notices and tested adapter signatures. It rebuilds the managed binaries and bundles the SDK source example. Archive ordering, timestamps and compression settings are fixed. Compare digests using the same SDK and checkout settings. The script never installs files in the game.
+
+The default build uses minimal, compile-only declarations for previously exercised Unity members. A metadata comparison rejects new Unity calls. Those declarations and the BepInEx files stay out of the ZIP. Pass *-InteropRoot* with a private matching BepInEx interop directory for a local build against real generated references. Never commit or redistribute that directory. Neither approach proves that Unity will dispatch a callback or accept input. Test F9, F1, restart persistence and F2 on the target game before claiming live support.
+
+The Windows job checks the extracted CLI and desktop tools, Vortex mappings, save snapshots and recovery using temporary files. The regular test workflow also runs dependency, lifecycle, UI navigation, settings, compatibility and WinForms tests. Keep both checks green before promotion. Only the versioned release commit on main can publish the GitHub files for 0.11.
+
+
 Use this guide when developing SCSE or SCMM. To play with the packaged preview, use the [installation guide](RELEASE-CANDIDATE.md).
 
 Use .NET SDK 10.0.404 or a compatible patch in that feature band. Run commands from the repository root. The standalone tools target .NET 10. The BepInEx adapter targets .NET 6 and the SDK targets .NET Standard 2.1.

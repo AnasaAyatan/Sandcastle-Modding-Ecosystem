@@ -14,9 +14,19 @@ $online = $Channel -eq 'GitHub'
 if (($usage.Contains('check-updates') -ne $online) -or ($usage.Contains('catalog-fetch') -ne $online) -or !$usage.Contains('catalog-import')) {
     throw 'Incorrect distribution features'
 }
+if ($online -and $env:GITHUB_ACTIONS -eq 'true') {
+    $release = (Invoke-PackageCommand check-updates) | ConvertFrom-Json
+    if ($release.InstalledTag -ne 'v0.11.0-preview' -or $release.Sha256 -notmatch '^[A-F0-9]{64}$') {
+        throw 'Invalid online release check response'
+    }
+    Write-Host "GitHub metadata check passed for $($release.LatestTag)"
+}
 Invoke-PackageCommand plan 27471280 examples/manifests
 & dotnet "$package/manager/SCMM.Desktop.dll" --self-test
 if ($LASTEXITCODE) { throw "$Channel manager startup failed" }
+if ($env:GITHUB_ACTIONS -eq 'true') {
+    & "$PSScriptRoot/Test-Desktop.ps1" -PackageRoot $package -Channel $Channel
+}
 & node tests/vortex/check-package.js $folder
 if ($LASTEXITCODE) { throw "$Channel Vortex mapping failed" }
 $root = Join-Path $Work "scratch-$Channel"

@@ -1,6 +1,6 @@
 # In-game SCMM development history
 
-> These notes cover past test builds. In the [public preview](../README.md), F9 toggles the manager and F2 stops the running session while the panel is visible.
+> Use the [0.11 controls](RELEASE-CANDIDATE.md#next-launch) for current builds. These notes cover past test builds. In the [public preview](../README.md), F9 toggles the manager and F2 stops the running session while the panel is visible.
 
 The first live SCSE diagnostic trial on Steam build 27471280 succeeded.
 The UI is the next independently tested capability. Do not copy Sandcastle

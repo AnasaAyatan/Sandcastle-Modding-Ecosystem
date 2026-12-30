@@ -2,20 +2,22 @@
 
 Build C# plugins for [Sandcastle](https://store.steampowered.com/app/3216520/) and manage them from one Windows download. The **Sandcastle Script Extender (SCSE)** loads approved plugins in dependency order. The **Sandcastle Mod Manager (SCMM)** lets you check what's running with **F9** and manage profiles, settings and backups on the desktop.
 
-**[Download v0.10.1 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.10.1-preview/Sandcastle-Modding-Ecosystem-v0.10.1-preview.zip)** · [Release notes and checksums](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.1-preview) · [Installation and recovery](docs/RELEASE-CANDIDATE.md) · [Plugin SDK](docs/SDK.md)
+**[Download v0.11.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.11.0-preview/Sandcastle-Modding-Ecosystem-v0.11.0-preview.zip)** · [Release notes and checksums](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.11.0-preview) · [Installation and recovery](docs/RELEASE-CANDIDATE.md) · [Plugin SDK](docs/SDK.md)
 
-**New in the online preview** — Open the desktop manager and choose **Compatibility → Check for updates**. SCMM checks the official GitHub releases on request. Choose **View release on GitHub** to review a download. Your profiles and saves stay local. SCSE remains at 0.10.0 with SDK API 0.1.0.
+**New in 0.11** — Open **F9 → F1** to choose which approved mods run next time. Click a setting to cycle through the controls, change its value and press **F11** twice to save. Restart Sandcastle to apply changes. [See the controls and upgrade steps](docs/RELEASE-CANDIDATE.md#next-launch).
+
+Choose **Compatibility → Check for updates** in the desktop manager to see newer GitHub releases and ZIP checksums. Updates are manual. Your profiles and saves stay local.
 
 ## Before you install
 
-| Requirement | Tested configuration |
+| Requirement | Target configuration |
 | --- | --- |
 | Game | Sandcastle on Steam, build `27471280`, Windows x64 |
 | Loader | [BepInEx 6 build 794](https://builds.bepinex.dev/projects/bepinex_be/794/) · Unity **IL2CPP win-x64** · `54792c7` |
 | Desktop tools | [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
-| Optional deployment | [Sandcastle extension 0.1.0 for Vortex](docs/VORTEX.md), tested with Vortex 2.11.0 |
+| Optional deployment | [Sandcastle extension 0.1.0 for Vortex](docs/VORTEX.md), previously tested with Vortex 2.11.0 |
 
-Back up your saves and close the game. Start with an empty profile at the title screen. Testing covered startup, scene observations, stopping plugins and recovery. **Existing worlds and construction physics remain untested.** If an update changes the game files, SCSE blocks managed activation until the build is reviewed.
+Back up your saves and close the game. Start with an empty profile at the title screen. The 0.10 series reached the title screen and ran two plugins. The 0.11 package has automated Windows checks and still needs an in-game test. **Existing worlds and construction physics remain untested.** If an update changes the game files, SCSE blocks managed activation until the build is reviewed.
 
 ## Choose one installation method
 
@@ -28,19 +30,20 @@ Back up your saves and close the game. Start with an empty profile at the title 
 2. Close Sandcastle. Open `manager\SCMM.Desktop.exe`, check the installation, create a local mod library and import a trusted SCSE mod ZIP. Select a profile and check its dependencies.
 3. In **In-game drafts**, choose **Approve runtime profile**. Review the selected DLLs and restart the game. Press **F9** to check for **Running**.
 
-Only approve plugins you trust. They run with your Windows permissions. Changing a selection creates a draft. Review and approve it on the desktop before the next launch.
+Only approve plugins you trust. They run with your Windows permissions. Next launch only changes plugins from the approved set. Library and Profiles changes are proposals for desktop review. Reapprove after importing or updating packages.
 
 | Key | In-game action |
 | --- | --- |
 | **F9** | Open or close the manager |
+| **F1** | Open Next launch inside the manager |
 | **F6** · **F7** · **F8** | Switch to Library, Profiles or Compatibility |
 | **F3** · **F4** | Move between rows |
-| **F10** · **F11** · **F5** | Edit the selection, stage a draft or reset unstaged edits |
+| **F10** · **F11** · **F5** | Toggle, confirm a save or undo in Next launch. On Library and Profiles, edit, stage or reset a draft |
 | **F2** | Stop the managed session for this launch while the panel is open |
 
 ## For mod authors
 
-The [C# SDK](docs/SDK.md) targets .NET Standard 2.1. API `0.1.0` provides lifecycle callbacks, logging, validated settings and read-only scene observations. Start with the [example plugins](examples/managed/ExamplePlugins.cs) and [package format](docs/MANAGED-MODS.md). Custom building pieces, asset injection, construction hooks and maps are outside this preview.
+The [C# SDK](docs/SDK.md) targets .NET Standard 2.1. API `0.1.0` provides lifecycle callbacks, logging, validated settings, scene observations and optional per-frame updates. Start with the [example plugins](examples/managed/ExamplePlugins.cs) and [package format](docs/MANAGED-MODS.md). Custom building pieces, asset injection, construction hooks and maps are outside this preview.
 
 [Build and test](docs/DEVELOPMENT.md) · [Compatibility](docs/COMPATIBILITY.md) · [Release history](docs/RELEASE.md) · [Report an issue](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/issues)
 

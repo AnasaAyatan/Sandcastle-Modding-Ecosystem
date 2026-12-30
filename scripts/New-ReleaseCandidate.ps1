@@ -52,7 +52,7 @@ try {
     $files | Sort-Object FullName | ForEach-Object {
         "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)  $($_.FullName.Substring($package.Length+1))"
     } | Set-Content -LiteralPath (Join-Path $package 'SHA256SUMS.txt') -Encoding UTF8
-    $archive=Join-Path $Destination 'Sandcastle-Modding-Ecosystem-v0.10.0-candidate.zip'
+    $archive=Join-Path $Destination 'Sandcastle-Modding-Ecosystem-v0.11.0-candidate.zip'
     Compress-Archive -LiteralPath $package -DestinationPath $archive
     Get-FileHash -LiteralPath $archive -Algorithm SHA256
     Write-Host 'Local release candidate built. Windows runtime verification and publication approval still required.'

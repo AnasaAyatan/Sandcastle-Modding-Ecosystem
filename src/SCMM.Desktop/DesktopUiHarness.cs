@@ -85,7 +85,11 @@ internal static class DesktopUiHarness
 // Windows message loop is running. Only dialogs are scripted; no backend service is mocked.
 internal sealed partial class ManagerWindow
 {
-    internal const int ExpectedUiChecks = 65;
+#if SCMM_NEXUS
+    internal const int ExpectedUiChecks = 63;
+#else
+    internal const int ExpectedUiChecks = 66;
+#endif
     private const string TestSettings = """
         {"schemaVersion":1,"settings":[
         {"key":"enabled","label":"Enabled","kind":"boolean","default":"true"},
@@ -415,6 +419,10 @@ internal sealed partial class ManagerWindow
         File.WriteAllText(Path.Combine(saveFixture, "worlds", "castle.sav"), "synthetic world");
         script.Folders.Enqueue(saveFixture); await ClickButton(5, "Browse source…");
         Check("save source browse selects synthetic save directory", saveSource.Text == saveFixture);
+        includeSavePlan.Checked = true;
+        includeLaunch.Checked = true;
+        Check("next launch excludes the ordinary vault plan", !includeSavePlan.Checked && !includeSavePlan.Enabled);
+        includeLaunch.Checked = false;
         includeSavePlan.Checked = true;
         script.Folders.Enqueue(root); script.Answers.Enqueue(false);
         await ClickButton(5, "Create snapshot…");

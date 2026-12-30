@@ -490,8 +490,8 @@ internal sealed partial class ManagerWindow : Form
         Run("Comparing offline save plans", () => SaveProtection.Compare(SaveProtection.Verify(path).Plan,
             nextLaunch ? SaveProtection.NextLaunch(vault,target,revision) :
             PackageVault.Open(vault).CaptureSavePlan(target, revision)), result =>
-            saveResult.Text = (nextLaunch ? "Approved next launch" : "Vault selection") + Environment.NewLine +
-                result.Status + Environment.NewLine + string.Join(Environment.NewLine, result.Warnings) +
+            saveResult.Text = result.Status + Environment.NewLine +
+                (nextLaunch ? "Approved next launch" : "Vault selection") + Environment.NewLine + string.Join(Environment.NewLine, result.Warnings) +
                 Environment.NewLine + "Runtime enabled: False", () => saveResult.Clear());
     }
 

@@ -1,6 +1,6 @@
 # Build and exercise the actual WinForms controls with synthetic data only.
 [CmdletBinding()]
-param([switch]$SkipBuild)
+param([switch]$SkipBuild, [string]$PackageRoot, [ValidateSet('GitHub','Nexus')][string]$Channel = 'GitHub')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $id = [guid]::NewGuid().ToString('N')
@@ -8,11 +8,13 @@ $testRoot = Join-Path ([IO.Path]::GetTempPath()) "scmm-ui-test-$id"
 $reportPath = Join-Path $testRoot 'report.json'
 Push-Location $root
 try {
-    if (!$SkipBuild) {
+    $expected = if ($Channel -eq 'Nexus') { 63 } else { 66 }
+    if (!$SkipBuild -and !$PackageRoot) {
         & dotnet build src/SCMM.Desktop/SCMM.Desktop.csproj -c Release
         if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed.' }
     }
     $exe = Join-Path $root 'src/SCMM.Desktop/bin/Release/net10.0-windows/SCMM.Desktop.exe'
+    if ($PackageRoot) { $exe = Join-Path $PackageRoot 'manager/SCMM.Desktop.exe' }
     if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Desktop executable missing.' }
     if (Test-Path -LiteralPath $testRoot) { throw 'Unexpected existing test directory.' }
 
@@ -35,9 +37,9 @@ try {
     }
     Write-Host "Report: $reportPath"
     if ($exitCode -ne 0 -or $report.Passed -ne $true -or $report.Mode -ne 'synthetic-ui-events' -or
-        $report.Checks.Count -ne 65 -or @($report.Checks | Where-Object { !$_.Passed }).Count -ne 0 -or
+        $report.Checks.Count -ne $expected -or @($report.Checks | Where-Object { !$_.Passed }).Count -ne 0 -or
         $report.RuntimeEnabled -ne $false -or $report.InstallAuthorized -ne $false) {
         throw "Desktop graphical event verification failed (exit $exitCode)."
     }
-    Write-Host "SCMM UI RESULT: 65 passed, 0 failed" -ForegroundColor Green
+    Write-Host "SCMM UI RESULT: $expected passed, 0 failed" -ForegroundColor Green
 } finally { Pop-Location }

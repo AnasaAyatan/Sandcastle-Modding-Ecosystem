@@ -1,42 +1,25 @@
-# Sandcastle Script Extender & Mod Manager (SCSE + SCMM)
+# Sandcastle Script Extender & Mod Manager
 
-Version 0.10.0 public preview — draft listing, pending distribution review.
+**Version 0.11.0 preview for Windows x64**
 
-An unofficial combined modding foundation for Sandcastle. SCSE provides an
-original managed plugin SDK and lifecycle; SCMM provides an in-game F9 library
-and an accompanying standalone mod manager for archives, profiles, settings,
-dependency checks and recovery.
+Manage trusted C# plugins in Sandcastle with F9. The combined download includes SCSE, the in-game manager, the desktop manager, recovery tools and an SDK. The example plugins are included as source only. You start with no active mods.
 
 ## Requirements
-- Legitimately installed Sandcastle on Steam, Windows x64, build 27471280.
-- Official BepInEx Unity IL2CPP Windows x64 6.0.0-be.794 + 54792c7:
-  https://builds.bepinex.dev/projects/bepinex_be/794/
-- Microsoft .NET 10 Desktop Runtime, obtained separately.
 
-## Installation
-Read the included README. Choose one installation owner: the provided
-PowerShell installer, or Vortex with the optional Sandcastle game extension.
-Never combine the two. Back up saves, start with a vanilla profile and only
-approve plugins you trust. F9 toggles the in-game manager; F2 stops the managed
-mod session. Profile changes require offline review/approval and restart.
+- Sandcastle on Steam, build 27471280
+- The separate BepInEx Unity IL2CPP win-x64 6.0.0-be.794 loader, commit 54792c7
+- Microsoft .NET 10 Desktop Runtime for Windows x64
 
-## Verified scope
-Testing covered title-screen startup, two original managed sample plugins,
-scene observation, runtime stop/cleanup and optional Vortex deployment/purge.
-No existing saved world was opened. No construction hooks, new building pieces,
-custom maps, or asset injection are claimed. Example source is included as SDK
-documentation, not installed as gameplay mods. Unknown game builds block
-managed activation; new builds require investigation and updated releases.
+## Getting started
 
-SCSE managed plugins are trusted code running with your Windows permissions.
-No automatic mod downloads or update execution. The CLI contains an explicit,
-optional HTTPS metadata retrieval command with no production feed. Generated
-BepInEx/Vortex files may remain after purge. See recovery instructions.
+Close the game and back up your saves. Follow the README inside the archive. Choose manual installation or the optional Vortex extension. Keep your recovery files. Import trusted plugins in the desktop manager, check their dependencies, and approve the profile before restarting Sandcastle. Approved plugins run with your Windows permissions.
 
-## Credits and permissions
-Unofficial, not endorsed by the game developer/publisher or third-party
-projects. Original project code and documentation are licensed under MIT.
-Game files, loader files and the full .NET runtime are not bundled. Microsoft
-apphost components retain their accompanying licenses.
+Press F9 at the title screen. F1 selects Next launch. Use F10 to enable or disable a plugin, adjust available settings and press F11 twice to confirm. Restart for changes to take effect. F2 stops the current session. Use the desktop manager to revoke the profile or recover a save to a separate directory.
 
-[Source and issue tracker](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem)
+This edition excludes remote release and catalog requests. BepInEx can download Unity libraries separately on first launch.
+
+## Preview limits
+
+The 0.10 series reached the title screen with two example plugins. The 0.11 package has automated Windows checks. Its in-game controls, construction physics and world compatibility still need live verification. Test in a disposable world. Unknown builds block activation. This release has no custom building pieces, maps or asset injection.
+
+Unofficial community project, independent of Bubblebird Studio and Future Friends Games. Original project code and documentation use the MIT license. No game files or loader are included. The bundled .NET apphosts retain their license notices.
