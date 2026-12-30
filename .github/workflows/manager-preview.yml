@@ -34,7 +34,8 @@ jobs:
   publish:
     name: Publish the reviewed GitHub prerelease
     needs: adapter
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: publish SCSE and SCMM 0.11.0 preview'
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: publish SCSE and SCMM 0.11.0 preview after Windows checks'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

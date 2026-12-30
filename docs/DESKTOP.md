@@ -1,8 +1,10 @@
-# SCMM desktop manager for Windows — v0.10.1 preview
+# SCMM desktop manager for Windows — v0.11.0 preview
 
 SCMM.Desktop is an original WinForms application targeting .NET 10 on Windows.
 It calls the same offline package, compatibility and recovery services as the
 CLI; there is no second dependency planner or alternative mod loading path.
+
+In Save protection, select **Use approved next launch** to record or compare the F1 selection and its effective settings. Choose **Record current offline profile** instead to back up the desktop selection. See the [save comparison instructions](RELEASE-CANDIDATE.md#check-a-save-before-changing-mods).
 
 ## Build and open
 
