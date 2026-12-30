@@ -31,9 +31,9 @@ try {
         Invoke-PreviewDotnet build tests/UiContract/Gui/Gui.csproj @flags -o $InteropRoot
     }
     $adapter = Join-Path $work 'adapter'
-    Invoke-PreviewDotnet build src/SCSE.BepInEx @flags -o $adapter "-p:InteropRoot=$InteropRoot" "-p:ContractBuild=$contract" -p:EnableReleaseRuntime=true -p:EnableUiPreview=true
-    Invoke-PreviewDotnet run --project tests/AdapterContract -c Release -- "$reference/adapter/SCSE.BepInEx.dll" "$adapter/SCSE.BepInEx.dll"
+    Invoke-PreviewDotnet build src/SCSE.BepInEx @flags -o $adapter "-p:InteropRoot=$InteropRoot" "-p:ContractBuild=$contract" "-p:EnableReleaseRuntime=true" "-p:EnableUiPreview=true"
+    Invoke-PreviewDotnet run --project tests/AdapterContract -c Release "--" "$reference/adapter/SCSE.BepInEx.dll" "$adapter/SCSE.BepInEx.dll"
     Invoke-PreviewDotnet build src/SCMM.Cli -c Release
-    Invoke-PreviewDotnet run --project src/SCMM.Cli -c Release --no-build -- stage-diagnostics $loaderZip $sha $adapter "$work/stage"
-    Invoke-PreviewDotnet run --project src/SCMM.Cli -c Release --no-build -- trial-rehearse-runtime "$work/stage"
+    Invoke-PreviewDotnet run --project src/SCMM.Cli -c Release --no-build "--" stage-diagnostics $loaderZip $sha $adapter "$work/stage"
+    Invoke-PreviewDotnet run --project src/SCMM.Cli -c Release --no-build "--" trial-rehearse-runtime "$work/stage"
 } finally { Pop-Location }

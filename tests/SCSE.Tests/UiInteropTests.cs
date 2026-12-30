@@ -38,17 +38,17 @@ internal static class UiInteropTests
             state.Open();
             Check(state.Visible && !state.CompatibilityPage);
         });
-        test("UI preview dismisses after active scene changes following activation", () =>
+        test("F9 remains available across active scene changes", () =>
         {
             var state = new UiPreviewState();
             state.ObserveScene(1);
             state.ObserveScene(2); // initial splash transition
             Check(!state.Dismissed);
             state.Open();
-            state.Close();
             state.ObserveScene(3);
-            state.Open();
-            Check(state.Dismissed && !state.Visible);
+            Check(!state.Visible && !state.Dismissed);
+            state.Toggle();
+            Check(state.Visible && state.Page == UiPreviewPage.Library);
         });
         test("UI preview manual dismissal is permanent for the launch", () =>
         {
@@ -78,11 +78,10 @@ internal static class UiInteropTests
         });
         test("UI navigation hit targets match scaled render bounds", () =>
         {
-            foreach (var screen in new[] { (960, 540), (1920, 1080), (2560, 1080), (1280, 720) })
+            foreach (var screen in new[] { (640,360), (3840,2160), (960, 540), (1920, 1080), (2560, 1080), (1280, 720) })
             {
                 var layout = new UiPreviewLayout(screen.Item1, screen.Item2);
-                foreach (var control in new[] { UiPreviewControl.Library, UiPreviewControl.Profiles,
-                    UiPreviewControl.Compatibility, UiPreviewControl.Refresh })
+                foreach (var control in UiPreviewLayout.Targets.Where(c => c != UiPreviewControl.None))
                 {
                     var rect = layout.Bounds(control);
                     float x = (rect.X + rect.Width / 2) * layout.Scale;
@@ -93,6 +92,17 @@ internal static class UiInteropTests
                 Check(layout.Hit((layout.X + 190) * layout.Scale, (layout.Y + 97) * layout.Scale)
                     == UiPreviewControl.None);
             }
+        });
+        test("clicking rows uses the current offset and ignores empty slots", () =>
+        {
+            var state = new UiPreviewState();
+            state.Open();
+            state.SelectPage(UiPreviewPage.Launch);
+            state.MovePage(1,8,6);
+            state.FocusRow(1,8);
+            Check(state.FocusIndex==7);
+            state.FocusRow(2,8);
+            Check(state.FocusIndex==7);
         });
         test("UI pointer navigation requires matched press and release", () =>
         {
@@ -120,6 +130,8 @@ internal static class UiInteropTests
                 Check(UiPreviewHotkeys.Resolve(key, false, false) == UiPreviewHotkey.None);
             foreach (int key in new[] { 6, 7, 8, 9 })
                 Check(UiPreviewHotkeys.Resolve(key, true, true) == UiPreviewHotkey.None);
+            Check(UiPreviewHotkeys.Resolve(1,true,false) == UiPreviewHotkey.Launch);
+            Check(UiPreviewHotkeys.Resolve(1,false,false) == UiPreviewHotkey.None);
             Check(UiPreviewHotkeys.Resolve(12, true, false) == UiPreviewHotkey.None);
             Check(UiPreviewHotkeys.Resolve(10, true, false) == UiPreviewHotkey.EditRow);
             Check(UiPreviewHotkeys.Resolve(11, true, false) == UiPreviewHotkey.StageDraft);
