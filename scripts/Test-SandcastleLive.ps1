@@ -125,8 +125,10 @@ function Get-ScmmSignals([string]$Text,[int]$ProcessNumber,[datetime]$Started,[s
     if ($startedEvent -match ' count=(\d+) ') { $count=[int]$Matches[1] }
     if ($events -contains 'scse.runtime.empty') { $count=0 }
     $missing=@('Profiles','Compatibility','Library','NextLaunch' | Where-Object { $events -notcontains "scmm.ui-preview.page: $_" })
-    $f9Open=($run -match 'scmm\.ui-preview\.hotkey: F9\r?\n\[Info\s*:\s*SCSE & SCMM Diagnostics\] scmm\.ui-preview\.opened')
-    $f9Close=($run -match 'scmm\.ui-preview\.hotkey: F9\r?\n\[Info\s*:\s*SCSE & SCMM Diagnostics\] scmm\.ui-preview\.closed')
+    # RefreshView may insert diagnostics between F9 and opened on a fresh profile.
+    $navEvents=@($events | Where-Object { $_ -match '^scmm\.ui-preview\.(hotkey: F[0-9]+|opened|closed)$' }) -join '|'
+    $f9Open=$navEvents.Contains('scmm.ui-preview.hotkey: F9|scmm.ui-preview.opened')
+    $f9Close=$navEvents.Contains('scmm.ui-preview.hotkey: F9|scmm.ui-preview.closed')
     $issues=[regex]::Matches($run,'(?im)^\[(?:Error|Fatal)\s*:|^\[Warning\s*:\s*SCSE & SCMM Diagnostics\].*(?:ui-preview\.(?:failed|blocked|registration-failed|pointer-unavailable|keyboard-unavailable)|launch\.rejected|runtime\.frame-failed)').Count
     $gui=$events -contains 'scmm.ui-preview.gui-callback'
     [pscustomobject][ordered]@{
@@ -144,8 +146,10 @@ function Watch-ScmmGame([System.Diagnostics.Process]$GameProcess,[string]$OldRun
     $number=$GameProcess.Id
     $last=''
     $logPath=Join-Path $GameDirectory 'BepInEx\LogOutput.log'
-    Write-Host 'At the title screen press F9, F7, F8, F6, F1, then F9. Pause briefly between keys.'
-    Write-Host 'Keep existing worlds closed. Exit Sandcastle normally when done.'
+    if ($Mode -eq 'Guide') {
+        Write-Host 'At the title screen press F9, F7, F8, F6, F1, then F9. Pause briefly between keys.'
+        Write-Host 'Keep existing worlds closed. Exit Sandcastle normally when done.'
+    }
     $reported=$false
     do {
         $done=$GameProcess.HasExited
@@ -207,6 +211,9 @@ function Start-ScmmTest {
         Assert-ScmmGame
     }
 
+    $extra=@(Get-ChildItem -LiteralPath "$GameDirectory\BepInEx\plugins" -File -Filter 'SCSE.BepInEx.dll' -Recurse |
+        Where-Object { $_.FullName -ne (Get-Item -LiteralPath "$GameDirectory\BepInEx\plugins\SCSE\SCSE.BepInEx.dll").FullName })
+    if ($extra.Count) { throw 'Duplicate SCSE adapters detected. Resolve the extra deployment before testing.' }
     $prior=Read-ScmmLog "$GameDirectory\BepInEx\LogOutput.log"
     $oldRun=''
     $ids=[regex]::Matches($prior,'"runId":"([a-f0-9]{32})"')
@@ -283,7 +290,8 @@ function Test-ScmmWatcher {
         buildId='27471280'; productVersion='0.11.0'; processArchitecture='X64'; baselineMatches=$true; assemblyHashes=$hashes
     } | ConvertTo-Json -Compress
     $prefix='[Info   :SCSE & SCMM Diagnostics] '
-    $events=@($line,'scmm.ui-preview.gui-callback','scmm.ui-preview.hotkey: F9','scmm.ui-preview.opened',
+    $events=@($line,'scmm.ui-preview.gui-callback','scmm.ui-preview.hotkey: F9',
+        'scmm.ui-preview.view-unavailable: FileNotFoundException','scmm.ui-preview.opened',
         'scmm.ui-preview.page: Profiles','scmm.ui-preview.page: Compatibility','scmm.ui-preview.page: Library',
         'scmm.ui-preview.page: NextLaunch','scse.runtime.started: profile=demo count=2 review=sample',
         'scmm.ui-preview.hotkey: F9','scmm.ui-preview.closed')
@@ -296,8 +304,22 @@ function Test-ScmmWatcher {
     if (Get-ScmmSignals $raw 999 $now '') { throw 'Stale process accepted' }
     if (Get-ScmmSignals $raw 712 ($now.AddMinutes(1)) '') { throw 'Stale timestamp accepted' }
     if ((Get-ScmmSignals ($raw.Replace('0.11.0','0.10.0')) 712 $now '').NavigationPassed) { throw 'Old framework accepted' }
+    if ((Get-ScmmSignals ($raw.Replace('hotkey: F9','hotkey: F6')) 712 $now '').NavigationPassed) { throw 'Mouse-only navigation counted as F9' }
     if ((Get-ScmmSignals ($raw.Replace('NextLaunch','Library')) 712 $now '').NavigationPassed) { throw 'Missing tab accepted' }
     if ((Get-ScmmSignals ($raw+'[Fatal  : BepInEx] sample') 712 $now '').NavigationPassed) { throw 'Fatal log accepted' }
+    # Follow a harmless short-lived process to exercise polling and the final
+    # log read with a real Windows PID and timestamps, without Steam or a game.
+    $GameDirectory=$fake
+    $dummy=Start-Process powershell.exe -ArgumentList '-NoProfile -NonInteractive -Command "Start-Sleep -Seconds 2"' -PassThru
+    try {
+        $liveHeader=$line | ConvertFrom-Json
+        $liveHeader.observedUtc=[datetime]::UtcNow.ToString('o')
+        $liveHeader.processId=$dummy.Id
+        $events[0]=$liveHeader | ConvertTo-Json -Compress
+        $events | ForEach-Object { $prefix+$_ } | Set-Content -LiteralPath "$fake\BepInEx\LogOutput.log" -Encoding UTF8
+        $polled=Watch-ScmmGame $dummy ''
+        if (!$polled.NavigationPassed -or $polled.RunId -ne $id) { throw 'Polling test failed' }
+    } finally { $dummy.Dispose() }
     Write-Host "[PASS] PowerShell $($PSVersionTable.PSVersion) deployment, snapshots and log checks"
 }
 

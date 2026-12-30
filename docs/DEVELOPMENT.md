@@ -1,5 +1,25 @@
 # Build and test on Windows
 
+## Check the published 0.11 preview with PowerShell
+
+The standalone [live test](../scripts/Test-SandcastleLive.ps1) supports Windows PowerShell 5.1 and PowerShell 7. From a current checkout, use one of these modes.
+
+~~~powershell
+.\scripts\Test-SandcastleLive.ps1 -Mode Audit
+.\scripts\Test-SandcastleLive.ps1 -Mode SelfTest
+.\scripts\Test-SandcastleLive.ps1 -Mode Guide
+~~~
+
+- **Audit** reads the installed loader and plugin file status. It can run while the game is open. A match covers the three SCSE and two BepInEx DLLs. It checks only presence for winhttp.dll and doorstop_config.ini.
+- **SelfTest** uses a temporary directory and the pinned 0.11.0 ZIP. It runs a desktop startup check, verifies synthetic save copies and exercises the parser against valid, stale and failed logs. It never starts Steam.
+- **Guide** is the default. Close the game, wait for Steam to finish, pause Steam Cloud and use a test profile with only trusted plugins. The guide downloads the combined release, checks its checksum and the game fingerprints, and creates a new backup in Documents under Sandcastle-Save-Backups. Specify **-GameDirectory** for a custom Steam library or **-FrameworkZip** for a local copy of the original GitHub ZIP.
+
+If the deployed adapter is missing or outdated, follow the [Vortex upgrade steps](VORTEX.md#install-with-vortex) or the [manual recovery procedure](RELEASE-CANDIDATE.md#upgrading-from-010x) for the installer that owns it. The guide never deploys or purges mods. In Vortex leave only the correct loader and one framework version enabled. Keep the verified before snapshot.
+
+Type PLAY only after deployment finishes. At the title screen press **F9, F7, F8, F6, F1, F9** one key at a time. Exit normally. No need to open a saved world, approve a plugin or change settings for this navigation test. Share only the final summary. The script makes no uploads and never restores, deletes or edits your live saves. The game itself may write preferences, its profile and logs.
+
+**NavigationPassed** checks live UI events for that process, start time, build and assembly set. It cannot verify visual layout, gameplay or save compatibility. A missing approval can produce **RuntimeBlockedOrFailed** while navigation works. **StopObserved** can occur on exit. **SelectionSaved** means a save was logged, and a separate restart is necessary to confirm persistence. If the log is missing, the outcome is inconclusive. Review unexpected changes privately before another launch.
+
 ## Reproduce the 0.11 preview on Windows
 
 From a clean checkout, use Windows x64, PowerShell 7, .NET SDK 10.0.404, Python 3.12 and Node 22. Start in the repository root.
