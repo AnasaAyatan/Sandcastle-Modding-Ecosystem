@@ -8,14 +8,21 @@ The tester reported that the guided title-screen test worked. The requested sequ
 
 ### Check persistence separately
 
-Use an approved test profile at the title screen with a verified backup. Keep saved worlds closed.
+From a current checkout on Windows, close Sandcastle and run the monitor. It checks the deployed 0.11 preview and BepInEx 794, backs up the save folder, and guides three title-screen launches. Keep existing worlds closed.
 
-1. Record the initial selection. With both sample plugins running, open **F9 → F1**, select **example.managed-extension** and press **F10**. Leave **example.managed-core** enabled because the extension depends on it.
-2. Press **F11** twice to confirm. The current session should stay unchanged. Exit normally and restart.
-3. Check **F9 → F6** for the running core and stopped extension. Confirm the extension is off under **F1**.
-4. Restore the original selection with **F10**, confirm with **F11** twice and restart. Check that both samples run again.
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-SandcastleLive.ps1 -Mode Restart
+```
 
-An empty library is sufficient for navigation only. The [sample preparation script](../scripts/Exercise-ManagedMods.ps1) with **-PrepareOnly** creates a separate test vault without activating the samples. Only use it if you intend to review and approve that profile.
+| Launch | What SCSE should start | Action in SCMM |
+| --- | --- | --- |
+| 1 | Both samples, with the desktop greeting | Open F9 then F1. Select the core and click **Default** under Greeting. Select the extension, press **F10** to turn it off, then **F11** twice. Quit normally. |
+| 2 | Core only, with its default greeting | Open F9 then F1, click **Desktop defaults**, press **F11** twice and quit. |
+| 3 | Both samples, with the original greeting | Open F9 then F6 and check the Library. Quit normally. |
+
+The monitor compares the saved choices with startup records from three distinct game processes. A pass requires the expected mod IDs in dependency order, the greeting actually read by the core, and the same desktop approval throughout. The private `restart-summary.json` includes save comparisons for each exit. A change to world files or the directory list stops the test. Preferences and profile changes appear separately.
+
+If the approved profile differs, the monitor offers **SAMPLES** to build a separate test vault using the .NET 10 SDK. The desktop then shows the DLLs for approval. Approving the test vault replaces the current runtime approval and resets its next-launch overrides. Record any custom choices first. After testing, you can reapprove your usual vault and reapply those choices. For an interrupted test using the sample approval, **Desktop defaults** and **F11** twice restore the initial sample selection for the next launch.
 
 ## Earlier development trials
 
