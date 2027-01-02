@@ -22,7 +22,7 @@ The 0.12 reader cannot prove successful placement. Unchanged F8 cached state can
 | Priority | Gate | Evidence required |
 | --- | --- | --- |
 | P0 | Repeatable approved mod and restart selection | Three-launch monitor, original settings restored; title screen before opening any save |
-| P0 | Live gameplay observations | Verify F9/F8 phase/pause/item on title screen and disposable world; record game build, loader build and scse.gameplay.ready/unavailable logs |
+| P0 | Live gameplay observations | Verify F9/F8 phase/pause/item on title screen and disposable world; record game build, loader build and scse.gameplay.ready/unavailable logs; on a development build also collect scse.gameplay.transition while F8 is open |
 | P0 | Construction contract discovery | On a disposable world, obtain local verified method signatures and tool/action/drag transition labels for preview, successful placement, cancellation, undo and removal; identify an authoritative success signal |
 | P0 | Construction API | Add read-only placement/removal events against verified signatures; validate thread, world context and build compatibility; no guessed methods or synthetic success claims |
 | P0 | Save and physics safety | Back up/check existing save files, test only disposable world first, verify construction and reload, then separately approve testing existing-world compatibility |

@@ -117,6 +117,7 @@ public void Stop() => interaction?.Dispose();
 - The first sample is `Available`; loss of the observed game, scene change or a binding failure invalidates the previous sample with `Unavailable` when there was a previous sample. A restored feed begins with a fresh baseline.
 - Subsequent transitions combine flags for changed phase, pause, active item, action phase and drag phase. Cursor-only updates stay on the existing raw gameplay feed. Previous includes the most recent raw sample, not just the previous transition.
 - Callbacks run synchronously on the owner thread in dependency order within each feed (raw callbacks before transition callbacks). Registration is limited to eight per plugin and 256 for this feed. Dispose the token to cancel it.
+- For live discovery, open F9 → F8 in a disposable world. The adapter records up to 100 `scse.gameplay.transition` lines per launch (labels and pause state only, no coordinates or save data). Closing F8 resets the diagnostic baseline, not the plugin feed. The log is evidence of observed labels, never proof of a successful placement.
 - This is observation, not a synchronous game hook or proof of successful placement. Do not interpret a drag/action label as a completed build, or use the cursor to infer a constructed object. Fast changes can be missed between samples. No item, asset, physics or world mutation is exposed.
 
 ## Per-frame updates in 0.11

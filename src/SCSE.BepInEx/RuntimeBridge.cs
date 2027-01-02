@@ -3,6 +3,7 @@ using BepInEx.Logging;
 using Sandcastle.Mods.Infrastructure;
 using Sandcastle.Mods.ManagedHost;
 using Sandcastle.Mods.Runtime;
+using Sandcastle.Mods.Sdk;
 
 namespace Sandcastle.Mods.BepInExAdapter;
 
@@ -60,7 +61,8 @@ internal static class RuntimeBridge
                 {
                     reader?.Reset();
                     nextSample = 0;
-                    GameplayStatus = "Game state pending";
+                    visibleBaseline = null;
+                    if (!unavailable) GameplayStatus = "Game state pending";
                     session.ObserveGameplayUnavailable();
                 }
                 lastHandle=handle; lastName=name;
@@ -83,6 +85,8 @@ internal static class RuntimeBridge
     private static GameplayReader? reader;
     private static bool unavailable, reportedGameState;
     private static long nextSample;
+    private static GameplaySnapshot? visibleBaseline;
+    private static int visibleLogCount;
     internal static string GameplayStatus { get; private set; } = "Game state pending";
 
     // Sample from Update on Unity's thread. A changed game binding disables only
@@ -123,14 +127,29 @@ internal static class RuntimeBridge
             log?.LogWarning("scse.gameplay.unavailable: " + error.GetBaseException().GetType().Name);
             change = null;
         }
+        if (showStatus) LogVisibleGameplay(reader?.Current);
         // Outside the binding catch: plugin callback failures remain session failures.
         if (change is not null) session?.ObserveGameplay(change);
         else if (reader?.Current is null) session?.ObserveGameplayUnavailable();
     }
 
+    // Opt-in diagnostic while F8 is open. No coordinates, game objects, save data,
+    // or file paths. Cap messages so an interactive session cannot flood the log.
+    private static void LogVisibleGameplay(GameplaySnapshot? current)
+    {
+        var transition = GameplayTransition.Between(visibleBaseline, current);
+        visibleBaseline = current;
+        if (transition is null || visibleLogCount >= 100) return;
+        ++visibleLogCount;
+        log?.LogInfo($"scse.gameplay.transition: {transition.Changes} | phase={current?.Phase ?? "none"}" +
+            $" | paused={current?.IsPaused} | item={current?.ActiveItemType ?? "none"}" +
+            $" | action={current?.ActionPhase ?? "none"} | drag={current?.DragPhase ?? "none"}");
+    }
+
     private static long previousTimestamp;
     internal static void Frame(bool showStatus)
     {
+        if (!showStatus) visibleBaseline = null;
         if (!showStatus && session is not { Running: true }) return;
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         var elapsed = previousTimestamp == 0 ? TimeSpan.Zero :
