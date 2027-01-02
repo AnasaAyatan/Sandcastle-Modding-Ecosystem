@@ -1,6 +1,6 @@
 # Release history and packaging
 
-[0.12.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.12.0-preview) adds gameplay observations for trusted plugins and a live phase and item display on F8. See the [release notes](NOTES-0.12.0.md) and [sample plugin](SDK.md#gameplay-observations-in-012).
+[0.12.0](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.12.0) is the regular distribution of the previously tested 0.12.0 preview. It adds gameplay observations for trusted plugins and a live phase and item display on F8. See the [release notes](NOTES-0.12.0.md) and [sample plugin](SDK.md#gameplay-observations-in-012).
 
 [0.11.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.11.0-preview) adds next-launch selection and settings, save comparisons with that selection and a frame callback. See [release notes](NOTES-0.11.0.md) and the [upgrade guide](RELEASE-CANDIDATE.md#upgrading-from-010x-or-011x).
 
@@ -8,7 +8,7 @@
 
 [0.10.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.0-preview) is the first public GitHub prerelease. It contains one combined SCSE + SCMM download, an optional Vortex game extension and a SHA-256 list. The GitHub source archives are for developers. Players should download the combined ZIP.
 
-- [Install or recover the preview](RELEASE-CANDIDATE.md)
+- [Install or recover the framework](RELEASE-CANDIDATE.md)
 - [Review the tested builds, archive hashes and limitations](PUBLIC-PREVIEW.md)
 - [Build and test from source](DEVELOPMENT.md)
 

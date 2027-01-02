@@ -15,11 +15,23 @@ if (($usage.Contains('check-updates') -ne $online) -or ($usage.Contains('catalog
     throw 'Incorrect distribution features'
 }
 if ($online -and $env:GITHUB_ACTIONS -eq 'true') {
-    $release = (Invoke-PackageCommand check-updates) | ConvertFrom-Json
-    if ($release.InstalledTag -ne 'v0.12.0-preview' -or $release.Sha256 -notmatch '^[A-F0-9]{64}$') {
-        throw 'Invalid online release check response'
+    # Before the first regular release, the online API may contain only previews.
+    # The regular client must reject those, not report a preview as an update.
+    $PSNativeCommandUseErrorActionPreference = $false
+    $raw = & dotnet "$cli" check-updates 2>&1
+    $code = $LASTEXITCODE
+    $body = ($raw | ForEach-Object { "$_" }) -join "`n"
+    if ($env:SCMM_FIRST_REGULAR_RELEASE -eq 'true' -and $code -eq 2 -and $body.Trim() -ceq 'ERROR: No matching SCSE + SCMM release with a SHA-256 was found.') {
+        Write-Host 'No qualifying regular release yet; first-release update filtering verified.'
+    } elseif ($code -ne 0) {
+        throw "GitHub metadata check failed: $body"
+    } else {
+        $release = $body | ConvertFrom-Json
+        if ($release.InstalledTag -ne 'v0.12.0' -or $release.Sha256 -notmatch '^[A-F0-9]{64}$' -or $release.LatestTag.EndsWith('-preview')) {
+            throw 'Invalid online release check response'
+        }
+        Write-Host "GitHub metadata check passed for $($release.LatestTag)"
     }
-    Write-Host "GitHub metadata check passed for $($release.LatestTag)"
 }
 Invoke-PackageCommand plan 27471280 examples/manifests
 & dotnet "$package/manager/SCMM.Desktop.dll" --self-test

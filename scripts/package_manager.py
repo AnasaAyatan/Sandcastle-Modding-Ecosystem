@@ -5,7 +5,7 @@ import sys
 
 from package_online import PROJECT, ROOT, SOURCES, digest
 
-VERSION = "v0.12.0-preview"
+VERSION = "v0.12.0"
 EXTENSION = "Sandcastle-Vortex-Extension-v0.1.0.zip"
 PREVIOUS = "8e9f463eeaa4de31c593776d115775de202a073e32d8bfec5eaaa8825a45da45"
 DOCUMENTS = {

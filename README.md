@@ -2,9 +2,9 @@
 
 Build C# plugins for [Sandcastle](https://store.steampowered.com/app/3216520/) and manage them from one Windows download. The **Sandcastle Script Extender (SCSE)** loads approved plugins in dependency order. The **Sandcastle Mod Manager (SCMM)** lets you check what's running with **F9** and manage profiles, settings and backups on the desktop.
 
-**[Download v0.12.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.12.0-preview/Sandcastle-Modding-Ecosystem-v0.12.0-preview.zip)** · [Release notes and checksums](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.12.0-preview) · [Installation and recovery](docs/RELEASE-CANDIDATE.md) · [Plugin SDK](docs/SDK.md)
+**[Download v0.12.0](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.12.0/Sandcastle-Modding-Ecosystem-v0.12.0.zip)** · [Release notes and checksums](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.12.0) · [Installation and recovery](docs/RELEASE-CANDIDATE.md) · [Plugin SDK](docs/SDK.md)
 
-**New in 0.12** — Open **F9 → F8** to see the phase, pause state and active item type. The [gameplay SDK](docs/SDK.md#gameplay-observations-in-012) lets a mod follow tools, cursor movement and interaction phases. The reader has automated tests against simulated game objects. Live readings still need confirmation.
+**New in 0.12** — Open **F9 → F8** to see the phase, pause state and active item type. The [gameplay SDK](docs/SDK.md#gameplay-observations-in-012) lets a mod follow tools, cursor movement and interaction phases. The reader has automated tests against simulated game objects. On the 0.12.0 preview, the owner observed the game phase change from Stop to Play with two approved mods active. Tool changes and construction events need further confirmation.
 
 **Mod selection** — Open **F9 → F1** to choose which approved mods run next time. Click a setting to cycle through the controls, change its value and press **F11** twice to save. Restart Sandcastle to apply changes. [See the controls and upgrade steps](docs/RELEASE-CANDIDATE.md#next-launch).
 
@@ -19,7 +19,7 @@ Choose **Compatibility → Check for updates** in the desktop manager to see new
 | Desktop tools | [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
 | Optional deployment | [Sandcastle extension 0.1.0 for Vortex](docs/VORTEX.md), previously tested with Vortex 2.11.0 |
 
-Back up your saves and close the game. Start with an empty profile at the title screen. The [0.12 Windows package checks](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/actions/runs/53232408581) passed. A tester also [reported successful title-screen navigation](docs/IN-GAME-UI.md#011-preview-navigation). **Existing worlds and construction physics remain untested.** If an update changes the game files, SCSE blocks managed activation until the build is reviewed.
+Back up your saves and close the game. Start with an empty profile at the title screen. The [0.12 Windows package checks](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/actions/runs/53232408581) passed. The owner [verified live deployment, plugin startup and phase observation on the same-version preview](docs/IN-GAME-UI.md#012-live-acceptance). Basic construction was reported to work in the test world; existing-world compatibility and comprehensive physics/save testing remain unverified. The regular 0.12.0 distribution rebrands and repackages that code. If an update changes the game files, SCSE blocks managed activation until the build is reviewed.
 
 ## Choose one installation method
 
@@ -45,7 +45,7 @@ Only approve plugins you trust. They run with your Windows permissions. Next lau
 
 ## For mod authors
 
-The [C# SDK](docs/SDK.md) targets .NET Standard 2.1. API `0.1.0` provides lifecycle callbacks, logging, validated settings, scene observations, optional per-frame updates and sampled gameplay observations. Start with the [example plugins](examples/managed/ExamplePlugins.cs) and [package format](docs/MANAGED-MODS.md). Custom building pieces, asset injection, construction hooks and maps are outside this preview.
+The [C# SDK](docs/SDK.md) targets .NET Standard 2.1. API `0.1.0` provides lifecycle callbacks, logging, validated settings, scene observations, optional per-frame updates and sampled gameplay observations. Start with the [example plugins](examples/managed/ExamplePlugins.cs) and [package format](docs/MANAGED-MODS.md). Custom building pieces, asset injection, construction hooks and maps are outside this release.
 
 [Build and test](docs/DEVELOPMENT.md) · [Compatibility](docs/COMPATIBILITY.md) · [Release history](docs/RELEASE.md) · [Report an issue](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/issues)
 

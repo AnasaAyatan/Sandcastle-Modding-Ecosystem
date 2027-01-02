@@ -360,3 +360,8 @@ immutable snapshot to the two original sample plugins and performs immediate
 cleanup. It is not an automatic scene transition hook or mod enablement.
 Use a fresh trial session and Finish to verify both structured records,
 recover the installation, and compare non-log save bytes.
+
+
+## 0.12 live acceptance
+
+On January 1–2, 2027 (Halifax), the owner verified Steam build 27471280 on Windows x64 with Vortex 2.11.0, BepInEx 794 and the published 0.12.0-preview package. Installation file and adapter checksums matched. The F9 interface opened; the desktop compatibility probe matched the catalog. The owner encountered difficulty selecting a vault using the desktop folder picker (a Steam path was rejected by the workspace safety guard). The existing sample vault passed CLI managed review; a dedicated copy outside Steam was reviewed, approved and verified by CLI. The F9 library displayed both sample plugins Running, and F8 showed Stop then Play with two active mods; the owner reported basic construction without issues and a Steam restart with both approved mods active. The Library reset cleared a pending draft. Screenshots showed both plugins still on, so individual disable/re-enable overrides, tool identification and settings delivery were not independently demonstrated. Existing saves, full physics behavior and regular distribution live deployment remain to be verified. No build-support catalog or loader fingerprint was changed.

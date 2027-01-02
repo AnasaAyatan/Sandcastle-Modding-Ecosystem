@@ -1,4 +1,4 @@
-# Sandcastle Script Extender + Mod Manager 0.12.0 preview
+# Sandcastle Script Extender + Mod Manager 0.12.0
 
 Windows x64, Steam build 27471280. This edition omits the desktop release check and remote catalog download. Import signed catalogs from disk. The separate BepInEx loader can download Unity libraries on first launch.
 
@@ -16,7 +16,7 @@ Keep the printed recovery session directory. On another Steam drive use -GameDir
 
 Start at the title screen. F9 opens the manager. The plugin list is empty until you import and approve trusted packages in manager\SCMM.Desktop.exe with the game closed. Approve the exact build and plugin files under In-game drafts. Plugins run with your Windows permissions. After restarting, F1 in the panel selects Next launch. Only approved plugins are eligible. F10 toggles a row, F5 discards changes, and F11 twice confirms the next launch. F2 stops plugins for this session. Disable the runtime profile on the desktop to revoke approval.
 
-F9 then F8 displays the game phase, pause state and held item type when available. On a new beach, pick up a tool and check that the displayed type changes. Test only in a disposable new world. Compatibility with existing worlds and construction physics has not been verified. If the game fails to start, close it and return to the extracted folder.
+F9 then F8 displays the game phase, pause state and held item type when available. On a new beach, pick up a tool and check that the displayed type changes. Test only in a disposable new world. Basic construction was reported to work during the same-version preview test; existing-world compatibility, tool identification and comprehensive construction physics remain unverified. The desktop folder picker can reject an unintended Steam path; select an existing vault outside Steam, not a new vault in the game directory. If the game fails to start, close it and return to the extracted folder.
 
 ~~~powershell
 $session = Read-Host 'Full recovery session path'
