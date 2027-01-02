@@ -12,6 +12,7 @@ internal sealed class GameplayReader
     private readonly Dictionary<(Type, string), MemberInfo> members = new();
     private GameplaySnapshot? last;
     internal GameplaySnapshot? Current => last;
+    internal void Reset() => last = null;
 
     internal GameplayReader(Type gameType) => this.gameType = gameType;
 
