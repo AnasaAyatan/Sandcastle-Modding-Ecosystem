@@ -1,9 +1,9 @@
-# Optional Vortex support — 0.1.0 verified preview
+# Optional Vortex support — 0.2.0 review build
 
-One combined SCSE + SCMM release remains the main mod. The separately installed
+The Runtime or complete SCSE + SCMM bundle may be deployed; do not enable both. The separately installed
 Vortex game extension is optional. It registers Sandcastle (Steam 3216520,
 Nexus domain `sandcastle`), detects the Windows Steam installation, and maps the
-existing combined release archive and the exact official BepInEx 794 archive.
+runtime-only or combined release archive and the exact official BepInEx 794 archive. The standalone Desktop, Recovery and SDK archives are not game mods.
 It is an unofficial game extension, not a Nexus service or a replacement for SCMM.
 
 ## Install with Vortex
@@ -11,10 +11,10 @@ It is an unofficial game extension, not a Nexus service or a replacement for SCM
 For upgrades, disable the old runtime profile, back up your saves and vault, then disable the previous framework and purge before deploying the replacement. Never enable both framework versions. Reapprove your trusted plugins in 0.12. Automated checks cover the new ZIP mapping. The owner also verified a 0.12.0-preview deployment and two active managed plugins. The regular 0.12.0 package is a rebrand of that release; repeat deployment checks when replacing it. The detailed purge record below applies to the earlier version.
 
 1. Back up your saves, close Sandcastle and pause Steam Cloud for the first test. Use a clean Steam installation of build `27471280` and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for Windows x64.
-2. Get both ZIPs from the [GitHub release](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.12.0). Check them against the published `SHA256SUMS.txt`. Obtain [BepInEx build 794](https://builds.bepinex.dev/projects/bepinex_be/794/) separately. Select **Unity.IL2CPP-win-x64** with commit **54792c7**.
-3. In Vortex, use **Extensions** to install `Sandcastle-Vortex-Extension-v0.1.0.zip`. Restart Vortex, find **Sandcastle** and select **Manage**.
-4. In **Mods**, install the original loader ZIP and the combined framework ZIP separately. Enable both and select **Deploy Mods**. Stop if Vortex reports unexpected conflicts. Do not run the manual installer.
-5. Launch through Steam and press **F9** at the title screen. Close Sandcastle before importing plugins in `SCMM-Vortex/Framework/manager/SCMM.Desktop.exe` inside your game folder. See [profile approval](RELEASE-CANDIDATE.md#first-launch-and-profile-approval).
+2. Get the matching runtime (or complete bundle) and Vortex extension from the verified review build. Check them against the published `SHA256SUMS.txt`. Obtain [BepInEx build 794](https://builds.bepinex.dev/projects/bepinex_be/794/) separately. Select **Unity.IL2CPP-win-x64** with commit **54792c7**.
+3. In Vortex, use **Extensions** to install `Sandcastle-Vortex-Extension-v0.2.0.zip`. Restart Vortex, find **Sandcastle** and select **Manage**.
+4. In **Mods**, install the original loader ZIP and the Runtime or complete framework ZIP separately. Enable both and select **Deploy Mods**. Stop if Vortex reports unexpected conflicts. Do not run the manual installer.
+5. Launch through Steam and press **F9** at the title screen. Close Sandcastle before importing plugins. For Runtime-only deployments, extract the matching stand-alone Desktop outside Steam and run manager/SCMM.Desktop.exe; the complete bundle retains its deployed tool path. See [profile approval](RELEASE-CANDIDATE.md#first-launch-and-profile-approval).
 
 To remove this deployment, close the game, disable both packages and choose **Purge Mods** for Sandcastle. Purge affects the game's other deployed mods too. Generated libraries, logs, configuration and Vortex bookkeeping may remain. Keep backups and avoid deleting unknown files.
 
@@ -25,7 +25,7 @@ To remove this deployment, close the game, disable both packages and choose **Pu
   Vortex does not enable SCSE code or sync its own profiles to SCMM.
 - The extension checks every loader file against the SHA-256 inventory generated
   from the separately obtained official 794 archive (pinned original ZIP hash);
-  it checks the combined ZIP's complete file list and checksum list. A checksum
+  it checks the runtime-only or combined ZIP's complete file list and checksum list. A checksum
   is an integrity check, not an author signature. Import only trusted archives.
 - Vortex places the three adapter DLLs in `BepInEx/plugins/SCSE` and the
   standalone tools and SDK in `SCMM-Vortex/Framework`. It relocates the loader

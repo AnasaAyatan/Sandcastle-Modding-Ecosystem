@@ -3,10 +3,10 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import sys
 
-from package_online import PROJECT, ROOT, SOURCES, digest
+from package_online import PROJECT, ROOT, digest
 
-VERSION = "v0.12.0"
-EXTENSION = "Sandcastle-Vortex-Extension-v0.1.0.zip"
+VERSION = "v0.12.1"
+EXTENSION = "Sandcastle-Vortex-Extension-v0.2.0.zip"
 PREVIOUS = "8e9f463eeaa4de31c593776d115775de202a073e32d8bfec5eaaa8825a45da45"
 DOCUMENTS = {
     "Install.ps1": "scripts/Install-ReleaseCandidate.ps1",
@@ -76,30 +76,83 @@ def assemble(work, channel):
     return files
 
 
+ADAPTER_PATHS = {
+    "adapter/SCSE.BepInEx.dll", "adapter/SCSE.Runtime.dll", "adapter/SCSE.Sdk.dll",
+}
+MODULES = ("Runtime", "Desktop", "SDK", "Recovery")
+
+
+def split_modules(files, channel):
+    """Maintain intentionally independent tools; never put archives inside archives."""
+    license_text = (PROJECT / "LICENSE").read_bytes()
+    notices = files["README.md"][files["README.md"].index(b"# Original project license"):]
+    if not ADAPTER_PATHS <= files.keys():
+        raise ValueError("Incomplete runtime")
+    module_payloads = {
+        "Runtime": {n: files[n] for n in ADAPTER_PATHS},
+        "Desktop": {n: data for n, data in files.items() if n.startswith("manager/")},
+        "SDK": {n: data for n, data in files.items() if n.startswith("sdk/")},
+        "Recovery": {n: data for n, data in files.items()
+                     if (n.startswith("cli/") and n != "cli/SCMM.Cli.exe")
+                     or n in ("Install.ps1", "compatibility/builds.json")},
+    }
+    # The recovery tool consumes the same adapter from the runtime download.
+    module_payloads["Recovery"]["RUNTIME-ADAPTER-SHA256SUMS.txt"] = sums(module_payloads["Runtime"])
+    # The native desktop launcher carries all inherited third-party notices.
+    module_payloads["Desktop"]["APPHOST-NOTICES.md"] = notices
+    for module, payload in module_payloads.items():
+        readme = (PROJECT / "docs" / f"PACKAGE-{module.upper()}.md").read_bytes()
+        if channel == "Nexus" and module in ("Desktop", "Recovery"):
+            readme += b"\nThe Nexus edition excludes remote release checks and catalog downloads.\n"
+        elif channel == "GitHub" and module in ("Desktop", "Recovery"):
+            readme += b"\nThe GitHub edition provides opt-in release and catalog checks.\n"
+        payload.update({"README.md": readme, "LICENSE": license_text})
+        payload["SHA256SUMS.txt"] = sums(payload)
+    # Coverage: the full bundle retains the convenience CLI apphost; all other
+    # original functionality is present in a module. Shared libraries are
+    # intentionally retained in independent standalone tools.
+    covered = set().union(*(set(p) for p in module_payloads.values()))
+    if set(files) - covered != {"cli/SCMM.Cli.exe"}:
+        raise ValueError("Modular distribution omitted an unexpected file")
+    return module_payloads
+
+
+def write_archive(target, files, verify):
+    with ZipFile(target, "x") as archive:
+        for name in sorted(files):
+            entry = ZipInfo(ROOT + name, (2027, 1, 2, 0, 0, 0))
+            entry.create_system = 0
+            archive.writestr(entry, files[name], compress_type=ZIP_DEFLATED, compresslevel=9)
+    with ZipFile(target) as archive:
+        if archive.testzip() or set(archive.namelist()) != {ROOT + k for k in files} or any(
+                archive.read(ROOT + k) != v for k, v in files.items()):
+            raise ValueError("Archive changed after assembly")
+        archive.extractall(verify)
+
+
 def package(work, channel):
     files = assemble(work, channel)
     output = work / "output" / channel
     output.mkdir(parents=True)
     suffix = "-nexus" if channel == "Nexus" else ""
     target = output / f"Sandcastle-Modding-Ecosystem-{VERSION}{suffix}.zip"
-    with ZipFile(target, "x") as archive:
-        for name in sorted(files):
-            entry = ZipInfo(ROOT + name, (2026, 12, 30, 0, 0, 0))
-            entry.create_system = 0
-            archive.writestr(entry, files[name], compress_type=ZIP_DEFLATED, compresslevel=9)
-    with ZipFile(target) as archive:
-        if archive.testzip() or any(archive.read(ROOT + k) != v for k, v in files.items()):
-            raise ValueError("Archive changed after assembly")
-        archive.extractall(work / "verify" / channel)
-    assets = {target.name: target.read_bytes()}
+    write_archive(target, files, work / "verify" / channel)
+    modules = split_modules(files, channel)
+    for module, payload in modules.items():
+        target = output / f"Sandcastle-{module}-{VERSION}{suffix}.zip"
+        write_archive(target, payload, work / "verify-modules" / channel / module)
     if channel == "GitHub":
-        extension = (work / EXTENSION).read_bytes()
-        if digest(extension) != SOURCES[EXTENSION]:
-            raise ValueError("Vortex add-on changed")
-        (output / EXTENSION).write_bytes(extension)
-        assets[EXTENSION] = extension
+        # New-VortexExtension.ps1 builds this from the exact reviewed loader
+        # and the current original extension source. Do not reuse old JS.
+        with ZipFile(work / "extension" / EXTENSION) as extension:
+            expected = {"index.js", "info.json", "gameart.png", "loader-inventory.json", "LICENSE"}
+            if set(extension.namelist()) != expected or extension.testzip() or (
+                    extension.read("index.js") != (PROJECT / "vortex/index.js").read_bytes()):
+                raise ValueError("Unexpected extension inventory")
+        (output / EXTENSION).write_bytes((work / "extension" / EXTENSION).read_bytes())
     else:
         (output / "NEXUS-LISTING.md").write_bytes((PROJECT / "docs/NEXUS-LISTING.md").read_bytes())
+    assets = {p.name: p.read_bytes() for p in output.iterdir() if p.suffix == ".zip"}
     (output / "SHA256SUMS.txt").write_bytes(sums(assets))
     print(sums(assets).decode().strip())
 

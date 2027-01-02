@@ -4,6 +4,7 @@ param(
     [ValidateSet('Install','Recover')][string]$Action='Install',
     [string]$GameDirectory='C:\Program Files (x86)\Steam\steamapps\common\Sandcastle',
     [string]$LoaderZip,
+    [string]$AdapterRoot,
     [string]$Session,
     [string]$WorkParent = "$env:USERPROFILE\Documents",
     [string]$SaveDirectory="$env:USERPROFILE\AppData\LocalLow\BubblebirdStudio\Sandcastle"
@@ -27,6 +28,35 @@ if ($Action -eq 'Recover') {
     SCMM trial-recover "$Session"
     return
 }
+# The standalone recovery package carries the same-build adapter hashes but
+# not the adapter DLLs. Its installer requires the separately obtained runtime.
+$adapterSums=Join-Path $PSScriptRoot 'RUNTIME-ADAPTER-SHA256SUMS.txt'
+if (!$AdapterRoot) { $AdapterRoot=Join-Path $PSScriptRoot 'adapter' }
+if (Test-Path -LiteralPath $adapterSums -PathType Leaf) {
+    if (!(Test-Path -LiteralPath $AdapterRoot -PathType Container)) {
+        throw 'Provide the extracted matching runtime adapter folder via -AdapterRoot.'
+    }
+    $adapterNames=@('SCSE.BepInEx.dll','SCSE.Runtime.dll','SCSE.Sdk.dll')
+    $seen=@{}
+    foreach ($line in Get-Content -LiteralPath $adapterSums) {
+        $record=[regex]::Match($line, '^([A-F0-9]{64})  adapter/(SCSE\.(?:BepInEx|Runtime|Sdk)\.dll)$')
+        if (!$record.Success) { throw 'Invalid runtime adapter checksum record.' }
+        $hash=$record.Groups[1].Value; $name=$record.Groups[2].Value
+        if ($seen.ContainsKey($name)) { throw 'Duplicate runtime adapter checksum record.' }
+        $seen[$name]=$true
+        $dll=Join-Path $AdapterRoot $name
+        if (!(Test-Path -LiteralPath $dll -PathType Leaf) -or
+            ((Get-Item -LiteralPath $dll).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -cne $hash) {
+            throw "Runtime adapter checksum mismatch: $name"
+        }
+    }
+    if ($seen.Count -ne 3 -or @($adapterNames | Where-Object { !$seen.ContainsKey($_) }).Count) {
+        throw 'Incomplete runtime adapter checksum manifest.'
+    }
+} elseif ($PSBoundParameters.ContainsKey('AdapterRoot')) {
+    throw 'Use the combined package adapter or the matching runtime with its standalone recovery tools.'
+}
 if (!$LoaderZip) { throw 'Provide the reviewed official BepInEx 794 ZIP using -LoaderZip.' }
 $loaderHash='0DB23E255F957D8C8E1EB5FA4C3A02487B14B9440EB2864ABF30E9EC76CA1F60'
 if ((Get-FileHash -LiteralPath $LoaderZip -Algorithm SHA256).Hash -ne $loaderHash) { throw 'Unsupported loader archive.' }
@@ -41,7 +71,7 @@ $stage=Join-Path $work 'stage'
 $inventory=Join-Path $work 'installation-inventory.json'
 $snapshot=Join-Path $work 'save-backup'
 $Session=Join-Path $work 'session'
-SCMM stage-diagnostics "$LoaderZip" "$loaderHash" "$PSScriptRoot\adapter" "$stage"
+SCMM stage-diagnostics "$LoaderZip" "$loaderHash" "$AdapterRoot" "$stage"
 SCMM trial-rehearse-runtime "$stage"
 SCMM plan-deployment "$stage" "$GameDirectory"
 SCMM runtime-inventory-capture "$GameDirectory" "$catalog" "$stage" "$inventory"

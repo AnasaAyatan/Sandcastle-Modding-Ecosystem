@@ -92,6 +92,31 @@ for(const p of [prefix,'']) test('combined framework routes original ZIP '+(p?'w
   assert.ok(targets.includes('SCMM-Vortex/Framework/cli/SCMM.Cli.dll'));
   assert.ok(!targets.some(n=>n.endsWith('Install.ps1')||n.endsWith('SHA256SUMS.txt')));
 });
+async function makeRuntime(t,p=prefix,extra=[]) {
+  const root=await fixture(t);
+  const paths=[...ext.REQUIRED_RUNTIME.filter(n=>n!=='SHA256SUMS.txt'),...extra];
+  for (const n of paths) await put(root,p+n);
+  await put(root,p+'SHA256SUMS.txt',paths.map(n=>sha(payload)+'  '+n).join('\n')+'\n');
+  return {root,files:[...paths,'SHA256SUMS.txt'].map(n=>p+n)};
+}
+for (const p of [prefix,'']) test('runtime-only archive maps exactly three plugins and two notices '+(p?'with wrapper':'flat'),async t=>{
+  const {root,files}=await makeRuntime(t,p);
+  const result=await ext.installRelease(files,root);
+  assert.ok(ext.isReviewedRoot(result.instructions,inventory));
+  assert.equal(result.instructions.length,5);
+  assert.equal(dest(result).filter(n=>n.startsWith('BepInEx/plugins/SCSE/')).length,3);
+  assert.ok(dest(result).includes('SCMM-Vortex/Runtime-notices/LICENSE'));
+  assert.ok(!dest(result).some(n=>n.startsWith('SCMM-Vortex/Framework/')));
+  assert.equal(ext.isReviewedRoot(result.instructions.slice(1),inventory),false);
+});
+test('runtime-only archive rejects additions, missing files and wrong bytes',async t=>{
+  const bad=await makeRuntime(t,prefix,['manager/SCMM.Desktop.exe']);
+  await assert.rejects(ext.installRelease(bad.files,bad.root),/layout/);
+  const good=await makeRuntime(t);
+  await assert.rejects(ext.installRelease(good.files.filter(n=>!n.endsWith('SCSE.Sdk.dll')),good.root),/layout/);
+  await put(good.root,prefix+'adapter/SCSE.Sdk.dll','changed');
+  await assert.rejects(ext.installRelease(good.files,good.root),/checksum mismatch/);
+});
 test('combined archive fails closed on extra executable or unlisted file',async t=>{
   const {root,files}=await makeRelease(t,prefix,['manager/evil.exe']);
   await assert.rejects(ext.installRelease(files,root),/layout/);

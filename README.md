@@ -4,6 +4,8 @@ Build C# plugins for [Sandcastle](https://store.steampowered.com/app/3216520/) a
 
 **[Download v0.12.0](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.12.0/Sandcastle-Modding-Ecosystem-v0.12.0.zip)** · [Release notes and checksums](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.12.0) · [Installation and recovery](docs/RELEASE-CANDIDATE.md) · [Plugin SDK](docs/SDK.md)
 
+**0.12.1 review** — A modular runtime, desktop, SDK and recovery build is being prepared. See the [package guide](docs/MODULAR-PACKAGES.md). The published 0.12.0 download above is unchanged.
+
 **New in 0.12** — Open **F9 → F8** to see the phase, pause state and active item type. The [gameplay SDK](docs/SDK.md#gameplay-observations-in-012) lets a mod follow tools, cursor movement and interaction phases. The reader has automated tests against simulated game objects. On the 0.12.0 preview, the owner observed the game phase change from Stop to Play with two approved mods active. Tool changes and construction events need further confirmation.
 
 **Mod selection** — Open **F9 → F1** to choose which approved mods run next time. Click a setting to cycle through the controls, change its value and press **F11** twice to save. Restart Sandcastle to apply changes. [See the controls and upgrade steps](docs/RELEASE-CANDIDATE.md#next-launch).

@@ -43,8 +43,7 @@ try {
     foreach ($name in $hashes.Keys) {
         if ((Get-FileHash "$loader/BepInEx/core/$name").Hash -ne $hashes[$name]) { throw "Loader mismatch for $name" }
     }
-    $addOn = 'Sandcastle-Vortex-Extension-v0.1.0.zip'
-    Get-PreviewDependency "https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.10.1-preview/$addOn" "$work/$addOn" 'fecf4706fd141f6adc9037bcfd610a13732c705371928fc0d3ee7fc643efda27'
+    & "$PSScriptRoot/New-VortexExtension.ps1" -LoaderZip $loaderZip -Destination "$work/extension" -NexusGameId 11675
     foreach ($channel in 'GitHub','Nexus') {
         $publish = @('-c','Release','--self-contained','false','-p:DebugType=None',"-p:Distribution=$channel")
         Invoke-PreviewDotnet publish src/SCMM.Cli @publish -o "$work/$channel/cli"

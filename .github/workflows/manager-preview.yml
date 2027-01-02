@@ -1,7 +1,7 @@
 name: Verify manager release
 on:
   push:
-    branches: ['release/v0.12.0', 'main', 'review/polish-*']
+    branches: ['release/v0.12.1', 'main', 'review/modular-*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,54 +24,10 @@ jobs:
           python-version: '3.12'
       - name: Build, package and test both distributions
         shell: pwsh
-        env:
-          SCMM_FIRST_REGULAR_RELEASE: >-
-            ${{ github.event_name == 'push' && github.event.head_commit.message == 'release: finalize regular v0.12.0 packaging' }}
         run: ./scripts/Build-ManagerPreview.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ startsWith(github.ref_name, 'review/polish-') && 'Sandcastle-0.12.0-polish-review' || 'Sandcastle-0.12.0' }}
+          name: Sandcastle-0.12.1-modular-review
           path: local/manager-preview/output/
           if-no-files-found: error
           retention-days: 30
-  publish:
-    name: Publish the reviewed GitHub release
-    needs: adapter
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: finalize regular v0.12.0 packaging'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: docs
-      - uses: actions/download-artifact@v4
-        with:
-          name: Sandcastle-0.12.0
-          path: output
-      - name: Verify tested revision, checksums and exact file list
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha')" = "$GITHUB_SHA"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=30" |
-            jq -e '[.workflow_runs[] | select(.head_branch=="release/v0.12.0" and .event=="push" and .conclusion=="success") | .name] | unique | contains(["Build and test","Verify manager release"])'
-          cd output/GitHub
-          test "$(find . -type f | wc -l)" -eq 3
-          test -f Sandcastle-Modding-Ecosystem-v0.12.0.zip
-          test -f Sandcastle-Vortex-Extension-v0.1.0.zip
-          tr -d '\r' < SHA256SUMS.txt | sha256sum -c -
-      - name: Publish Windows framework and optional Vortex extension
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create v0.12.0 --repo "$GITHUB_REPOSITORY" --latest \
-            --target "$GITHUB_SHA" --title 'Sandcastle Script Extender + Mod Manager 0.12.0' \
-            --notes-file docs/NOTES-0.12.0.md \
-            output/GitHub/Sandcastle-Modding-Ecosystem-v0.12.0.zip \
-            output/GitHub/Sandcastle-Vortex-Extension-v0.1.0.zip output/GitHub/SHA256SUMS.txt

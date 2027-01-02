@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <DefineConstants Condition="'$(Distribution)' == 'Nexus'">$(DefineConstants);SCMM_NEXUS</DefineConstants>
-    <Version>0.12.0</Version>
+    <Version>0.12.1</Version>
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>

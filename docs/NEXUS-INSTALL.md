@@ -1,6 +1,6 @@
-# Sandcastle Script Extender + Mod Manager 0.12.0
+# Sandcastle Script Extender + Mod Manager 0.12.1
 
-Windows x64, Steam build 27471280. This edition omits the desktop release check and remote catalog download. Import signed catalogs from disk. The separate BepInEx loader can download Unity libraries on first launch.
+Windows x64, Steam build 27471280. This guide covers the complete review bundle; choose either this bundle or the separate Runtime, Desktop, SDK and Recovery files. Do not deploy both. This edition omits the desktop release check and remote catalog download. Import signed catalogs from disk. The separate BepInEx loader can download Unity libraries on first launch.
 
 1. Close the game, back up your saves and temporarily disable Steam Cloud. Keep the backup outside Steam.
 2. Install Microsoft's .NET 10 Desktop Runtime for Windows x64. Obtain the original BepInEx Unity IL2CPP win-x64 build 794 (+54792c7) ZIP separately. Keep that ZIP intact.

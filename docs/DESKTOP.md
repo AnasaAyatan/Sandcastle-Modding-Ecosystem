@@ -1,4 +1,4 @@
-# SCMM desktop manager for Windows — v0.12.0
+# SCMM desktop manager for Windows — v0.12.1 review
 
 SCMM.Desktop is an original WinForms application targeting .NET 10 on Windows.
 It calls the same offline package, compatibility and recovery services as the
@@ -8,7 +8,7 @@ In Save protection, select **Use approved next launch** to record or compare the
 
 ## Build and open
 
-For the released application, see [installation and recovery](RELEASE-CANDIDATE.md). For a source build, use the SDK in the [development guide](DEVELOPMENT.md).
+For the standalone module, see [desktop package instructions](PACKAGE-DESKTOP.md). For the complete application, see [installation and recovery](RELEASE-CANDIDATE.md). For a source build, use the SDK in the [development guide](DEVELOPMENT.md).
 
 ```powershell
 dotnet build src/SCMM.Desktop/SCMM.Desktop.csproj -c Release

@@ -107,7 +107,7 @@ jobs:
           # ID 1 is intentionally synthetic; this is an isolated archive
           # layout/inventory test, never a published or installed extension.
           & ./scripts/New-VortexExtension.ps1 -LoaderZip "$zip" -Destination (Join-Path $work 'vortex-fixture') -NexusGameId 1
-          $extensionArchive = Join-Path $work 'vortex-fixture/Sandcastle-Vortex-Extension-v0.1.0.zip'
+          $extensionArchive = Join-Path $work 'vortex-fixture/Sandcastle-Vortex-Extension-v0.2.0.zip'
           $extensionExpanded = Join-Path $work 'vortex-expanded-fixture'
           Expand-Archive -LiteralPath $extensionArchive -DestinationPath $extensionExpanded
           node vortex/verify-inventory.js "$extensionExpanded"

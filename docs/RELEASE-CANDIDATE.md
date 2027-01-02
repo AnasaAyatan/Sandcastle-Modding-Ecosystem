@@ -1,4 +1,4 @@
-# Install and recover SCSE + SCMM 0.12.0
+# Install and recover SCSE + SCMM 0.12.1 review build
 
 This guide covers the **manual installation** on Windows x64. If Vortex owns your installation, use its [deployment and purge instructions](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/blob/main/docs/VORTEX.md). Mixing both methods can cause conflicts.
 
@@ -6,24 +6,24 @@ This guide covers the **manual installation** on Windows x64. If Vortex owns you
 
 1. Check that Sandcastle is the Steam version, build `27471280`. Close the game and let Steam finish any updates. Back up your saves and temporarily disable Steam Cloud for the first test.
 2. Install the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Download [BepInEx build 794](https://builds.bepinex.dev/projects/bepinex_be/794/). Choose `BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794+54792c7.zip` and leave it zipped.
-3. Download the combined ZIP and `SHA256SUMS.txt` from the [GitHub release](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.12.0). Verify its SHA-256 before extraction. For example, from your download directory run
+3. Download the combined ZIP and `SHA256SUMS.txt` from the matching reviewed build. Verify its SHA-256 before extraction. For example, from your download directory run
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\Sandcastle-Modding-Ecosystem-v0.12.0.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\Sandcastle-Modding-Ecosystem-v0.12.1.zip'
 Get-Content -LiteralPath '.\SHA256SUMS.txt'
 ```
 
 Compare the hash with the line for the exact file you downloaded. Stop on any mismatch. Extract the framework to a new folder outside Steam. Keep the extracted folder for recovery.
 
-## Upgrading from 0.10.x or 0.11.x
+## Upgrading from 0.10.x, 0.11.x or 0.12.0
 
 Close the game. Disable the runtime profile in the previous desktop manager and back up the vault and saves. Keep the old extracted directory and recovery journal. For a manual installation, run the **old** installer's Recover action first. For Vortex, disable the previous framework and purge the deployment before replacing it. Never deploy over unresolved conflicts.
 
-Install 0.12 in a fresh folder. The same upgrade procedure applies when replacing the 0.12.0 preview with the regular 0.12.0 distribution; never enable both archives. The adapter changed. Reopen your vault, check the load plan and approve it again. A fresh approval resets all F1 choices to the approved desktop profile.
+Install the 0.12.1 build in a fresh folder. Never enable both the old and new runtime or the modular and complete archives. The adapter changed. Reopen your vault, check the load plan and approve it again. A fresh approval resets all F1 choices to the approved desktop profile.
 
 ## Install
 
-For a manual install, open PowerShell in the extracted folder containing `Install.ps1` and the `cli`, `adapter` and `compatibility` folders. Paste the two commands below. When prompted, enter the full path to the loader ZIP without surrounding quotes.
+These commands apply to the complete bundle. For the separate modules use the matching Recovery package and its instructions. For a manual install, open PowerShell in the extracted folder containing `Install.ps1` and the `cli`, `adapter` and `compatibility` folders. Paste the two commands below. When prompted, enter the full path to the loader ZIP without surrounding quotes.
 
 ```powershell
 $loader = Read-Host 'Full path to the BepInEx IL2CPP win-x64 build 794 ZIP'

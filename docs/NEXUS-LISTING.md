@@ -1,8 +1,8 @@
 # Sandcastle Script Extender & Mod Manager
 
-**Version 0.12.0 for Windows x64**
+**Version 0.12.1 review for Windows x64**
 
-Manage trusted C# plugins in Sandcastle with F9. The combined download includes SCSE, the in-game manager, the desktop manager, recovery tools and an SDK. The example plugins are included as source only. You start with no active mods.
+Manage trusted C# plugins in Sandcastle with F9. The main Runtime download includes SCSE and the in-game manager. Separate Desktop, SDK and Recovery downloads let users choose the tools they need. A complete bundle remains available as an alternative. Desktop or Recovery is required for first-time plugin approval. The example plugins are included as source only. You start with no active mods.
 
 ## Gameplay observation API
 
@@ -24,6 +24,6 @@ This edition excludes remote release and catalog requests. BepInEx can download 
 
 ## Supported scope and limitations
 
-On the same-version 0.12.0 preview the owner verified Vortex deployment, two approved example plugins running, restart of the approved profile and the displayed game phase changing from Stop to Play. Basic construction was reported to work in the test world. Tool-change identification, individual next-launch changes, comprehensive construction physics and existing-world/save compatibility remain unverified. The regular release changes distribution branding; it does not introduce new gameplay APIs. Test in a disposable world. Unknown builds block activation. Custom building pieces, placement/removal hooks, maps and asset injection are not included. If the desktop folder picker selects a Steam directory, cancel and open a dedicated existing vault outside Steam.
+On the same-version 0.12.0 preview the owner verified Vortex deployment, two approved example plugins running, restart of the approved profile and the displayed game phase changing from Stop to Play. Basic construction was reported to work in the test world. Tool-change identification, individual next-launch changes, comprehensive construction physics and existing-world/save compatibility remain unverified. The review build adds modular packaging and manager polish, not new gameplay APIs. The new build still requires live acceptance. Test in a disposable world. Unknown builds block activation. Custom building pieces, placement/removal hooks, maps and asset injection are not included. If the desktop folder picker selects a Steam directory, cancel and open a dedicated existing vault outside Steam.
 
 Unofficial community project, independent of Bubblebird Studio and Future Friends Games. Original project code and documentation use the MIT license. No game files or loader are included. The bundled .NET apphosts retain their license notices.

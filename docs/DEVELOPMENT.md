@@ -1,8 +1,8 @@
 # Build and test on Windows
 
-## Check the published 0.12 release with PowerShell
+## Check the published 0.12.0 release with PowerShell
 
-The standalone [live test](../scripts/Test-SandcastleLive.ps1) supports Windows PowerShell 5.1 and PowerShell 7. From a current checkout, use one of these modes.
+The following monitor is explicitly pinned to the published 0.12.0 release; it must not be used to judge a 0.12.1 review deployment. The standalone [live test](../scripts/Test-SandcastleLive.ps1) supports Windows PowerShell 5.1 and PowerShell 7. From a current checkout, use one of these modes.
 
 ~~~powershell
 .\scripts\Test-SandcastleLive.ps1 -Mode Audit
@@ -16,13 +16,13 @@ The standalone [live test](../scripts/Test-SandcastleLive.ps1) supports Windows 
 - **Restart** tests three title-screen launches with the two reviewed sample plugins, including changes to next-launch selection and a declared greeting setting. Approving a sample profile replaces the previous approval; record custom choices first.
 - **Guide** is the default. Close the game, wait for Steam to finish, pause Steam Cloud and use a test profile with only trusted plugins. The guide downloads the combined release, checks its checksum and the game fingerprints, and creates a new backup in Documents under Sandcastle-Save-Backups. Specify **-GameDirectory** for a custom Steam library or **-FrameworkZip** for a local copy of the original GitHub ZIP.
 
-If the deployed adapter is missing or outdated, follow the [Vortex upgrade steps](VORTEX.md#install-with-vortex) or the [manual recovery procedure](RELEASE-CANDIDATE.md#upgrading-from-010x-or-011x) for the installer that owns it. The guide never deploys or purges mods. In Vortex leave only the correct loader and one framework version enabled. Keep the verified before snapshot.
+If the deployed adapter is missing or outdated, follow the [Vortex upgrade steps](VORTEX.md#install-with-vortex) or the [manual recovery procedure](RELEASE-CANDIDATE.md#upgrading-from-010x-011x-or-0120) for the installer that owns it. The guide never deploys or purges mods. In Vortex leave only the correct loader and one framework version enabled. Keep the verified before snapshot.
 
 Type PLAY only after deployment finishes. At the title screen press **F9, F7, F8, F6, F1, F9** one key at a time. Exit normally. No need to open a saved world, approve a plugin or change settings for this navigation test. Share only the final summary. The script makes no uploads and never restores, deletes or edits your live saves. The game itself may write preferences, its profile and logs.
 
 **NavigationPassed** checks live UI events for that process, start time, build and assembly set. It cannot verify visual layout, gameplay or save compatibility. A missing approval can produce **RuntimeBlockedOrFailed** while navigation works. **StopObserved** can occur on exit. **SelectionSaved** means a save was logged, and a separate restart is necessary to confirm persistence. If the log is missing, the outcome is inconclusive. Review unexpected changes privately before another launch.
 
-## Build the 0.12 distributions on Windows
+## Build the 0.12.1 modular distributions on Windows
 
 From a clean checkout, use Windows x64, PowerShell 7, .NET SDK 10.0.404, Python 3.12 and Node 22. Start in the repository root.
 
@@ -32,11 +32,11 @@ $work = Join-Path $PWD ("local/preview-" + [guid]::NewGuid().ToString("N"))
 if ($?) { Get-ChildItem -Recurse -File -LiteralPath "$work/output" }
 ~~~
 
-The script downloads the pinned loader, previous combined package and optional Vortex ZIP. It verifies SHA-256 and reads the previous package for its layout, two framework-dependent executable hosts, license notices and tested adapter signatures. It rebuilds the managed binaries and bundles the SDK source example. Archive ordering, timestamps and compression settings are fixed. Compare digests using the same SDK and checkout settings. The script never installs files in the game.
+The script downloads the pinned loader, previous combined package and uses the exact reviewed loader inventory to build Vortex extension 0.2.0. It verifies SHA-256 and reads the previous package for its layout, two framework-dependent executable hosts, license notices and tested adapter signatures. It rebuilds the managed binaries and bundles the SDK source example. Archive ordering, timestamps and compression settings are fixed. Compare digests using the same SDK and checkout settings. The script never installs files in the game.
 
 The default build uses minimal, compile-only declarations for previously exercised Unity members. A metadata comparison rejects new Unity calls. Those declarations and the BepInEx files stay out of the ZIP. Pass *-InteropRoot* with a private matching BepInEx interop directory for a local build against real generated references. Never commit or redistribute that directory. Neither approach proves that Unity will dispatch a callback or accept input. Test F9, F1, restart persistence and F2 on the target game before claiming live support.
 
-The Windows job checks the extracted CLI and desktop tools, Vortex mappings, save snapshots and recovery using temporary files. The regular test workflow also runs dependency, lifecycle, UI navigation, settings, compatibility and WinForms tests. Keep both checks green before promotion. Only the explicitly authorized versioned release commit on main can publish the GitHub files for 0.12. Review branches build test-only artifacts; their ZIP names are not new release identifiers. Do not deploy a review build as the published 0.12.0 release.
+The Windows job checks the extracted CLI and desktop tools, Vortex mappings, save snapshots and recovery using temporary files. The regular test workflow also runs dependency, lifecycle, UI navigation, settings, compatibility and WinForms tests. Keep both checks green before promotion. The workflow builds review-only artifacts and does not publish to either platform. The modular downloads and complete bundle are independently tested; use a separate live test path for this candidate. The published 0.12.0 release is unchanged.
 
 
 Use this guide when developing SCSE or SCMM. To play with the packaged release, use the [installation guide](RELEASE-CANDIDATE.md).

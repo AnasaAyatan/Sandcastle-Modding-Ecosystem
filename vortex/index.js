@@ -21,6 +21,8 @@ const REQUIRED_RELEASE = [...ADAPTER.map(n => 'adapter/' + n),
   'manager/compatibility/builds.json', 'cli/SCMM.Cli.dll', 'cli/SCMM.Cli.runtimeconfig.json',
   'sdk/SCSE.Sdk.dll', 'sdk/SDK.md', 'sdk/MANAGED-MODS.md', 'sdk/ExamplePlugins.cs',
   'compatibility/builds.json', 'README.md', 'Install.ps1', 'SHA256SUMS.txt'];
+const REQUIRED_RUNTIME = [...ADAPTER.map(n => 'adapter/' + n),
+  'README.md', 'LICENSE', 'SHA256SUMS.txt'];
 const HASH = /^[A-F0-9]{64}$/;
 
 function canonical(source, directory = false) {
@@ -72,6 +74,12 @@ function releaseDestination(n) {
   // after Vortex has mapped the archive. Never offer two install owners.
   if (n === 'Install.ps1' || n === 'SHA256SUMS.txt') return null;
   return TOOLS + n;
+}
+function runtimeDestination(n) {
+  if (ADAPTER.some(a=>n==='adapter/'+a)) return releaseDestination(n);
+  // Keep runtime notices separate from the combined tool tree.
+  if (n==='README.md' || n==='LICENSE') return 'SCMM-Vortex/Runtime-notices/' + n;
+  return null;
 }
 function exactSet(a, b) {
   return a.length === b.length && a.every(x => b.includes(x));
@@ -135,8 +143,9 @@ async function installRelease(files, root) {
     if (!n.startsWith(prefix)) throw Error('Mixed archive roots');
     return n.slice(prefix.length);
   });
-  if (!REQUIRED_RELEASE.every(n=>relatives.includes(n)) || relatives.some(n=>!releaseAllowed(n)))
-    throw Error('Unrecognized combined SCSE/SCMM release layout');
+  const runtime = exactSet(relatives, REQUIRED_RUNTIME);
+  if (!runtime && (!REQUIRED_RELEASE.every(n=>relatives.includes(n)) || relatives.some(n=>!releaseAllowed(n))))
+    throw Error('Unrecognized SCSE/SCMM release layout');
   const checksumFile = await regular(root, prefix + 'SHA256SUMS.txt');
   if ((await fs.promises.stat(checksumFile)).size > 65536) throw Error('Invalid checksum list size');
   const lines = (await fs.promises.readFile(checksumFile,'utf8')).replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean);
@@ -150,8 +159,9 @@ async function installRelease(files, root) {
   }
   if (!exactSet([...expected.keys()], relatives.filter(n=>n!=='SHA256SUMS.txt'))) throw Error('Release checksum list differs from archive');
   for (const [n,hash] of expected) if (await digest(root,prefix+n)!==hash) throw Error('Release checksum mismatch: '+n);
-  return {instructions: relatives.filter(n=>releaseDestination(n)!==null)
-    .map(n=>copy(listing.get(prefix+n),releaseDestination(n)))};
+  const destination = runtime ? runtimeDestination : releaseDestination;
+  return {instructions: relatives.filter(n=>destination(n)!==null)
+    .map(n=>copy(listing.get(prefix+n),destination(n)))};
 }
 function isReviewedRoot(instructions, inventory) {
   try {
@@ -161,6 +171,14 @@ function isReviewedRoot(instructions, inventory) {
     if (exactSet(destinations,validateLoaderInventory(inventory).map(f=>loaderDestination(f.path)))) {
       return instructions.every(i=>loaderAllowed(canonical(i.source)) &&
         loaderDestination(canonical(i.source))===canonical(i.destination));
+    }
+    const runtimeRequired = REQUIRED_RUNTIME.map(runtimeDestination).filter(Boolean);
+    if (exactSet(destinations, runtimeRequired)) {
+      return instructions.every(i=>{
+        const source=canonical(i.source);
+        const n=source.startsWith(PREFIX)?source.slice(PREFIX.length):source;
+        return REQUIRED_RUNTIME.includes(n) && runtimeDestination(n)===canonical(i.destination);
+      });
     }
     const releaseRequired = REQUIRED_RELEASE.map(releaseDestination).filter(Boolean);
     return releaseRequired.every(n=>destinations.includes(n)) && instructions.every(i=>{
@@ -213,4 +231,4 @@ function register(context, inventory) {
 }
 function init(context) { return register(context, require('./loader-inventory.json')); }
 module.exports = {default:init, register, installLoader, installRelease, fileMap, isReviewedRoot,
-  validateLoaderInventory, loaderDestination, releaseDestination, LOADER_SHA, REQUIRED_RELEASE};
+  validateLoaderInventory, loaderDestination, releaseDestination, LOADER_SHA, REQUIRED_RELEASE, REQUIRED_RUNTIME};

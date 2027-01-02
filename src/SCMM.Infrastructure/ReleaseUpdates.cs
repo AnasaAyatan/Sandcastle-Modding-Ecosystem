@@ -10,7 +10,7 @@ public sealed record ReleaseCheck(string InstalledTag, string LatestTag, bool Up
 // Distribution revisions are independent of the in-game adapter's product/API versions.
 public static class ReleaseUpdates
 {
-    public const string InstalledTag = "v0.12.0";
+    public const string InstalledTag = "v0.12.1";
 #if !SCMM_NEXUS
     private const string Repository = "AnasaAyatan/Sandcastle-Modding-Ecosystem";
     internal const string Endpoint = "https://api.github.com/repos/" + Repository + "/releases?per_page=30";
