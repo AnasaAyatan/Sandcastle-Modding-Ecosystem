@@ -157,3 +157,31 @@ test('rejects linked extracted files',async t=>{
   await fs.symlink(path.join(root,'dotnet/runtime.dll'),path.join(root,'winhttp.dll'));
   await assert.rejects(ext.installLoader(loaderFiles,root,inventory),/Invalid extracted file/);
 });
+
+async function makePlayer(t,p=prefix,extra=[]) {
+  const root=await fixture(t);
+  const paths=[...ext.REQUIRED_PLAYER.filter(n=>n!=='SHA256SUMS.txt'),...extra];
+  for (const n of paths) await put(root,p+n);
+  await put(root,p+'SHA256SUMS.txt',paths.map(n=>sha(payload)+'  '+n).join('\n')+'\n');
+  return {root,files:[...paths,'SHA256SUMS.txt'].map(n=>p+n)};
+}
+for (const p of [prefix,'']) test('player archive maps adapters and desktop '+(p?'with wrapper':'flat'),async t=>{
+  const {root,files}=await makePlayer(t,p);
+  const result=await ext.installRelease(files,root);
+  assert.equal(result.instructions.length,ext.REQUIRED_PLAYER.length-1);
+  assert.ok(ext.isReviewedRoot(result.instructions,inventory));
+  assert.ok(dest(result).includes('SCMM-Vortex/Framework/manager/SCMM.Desktop.exe'));
+  assert.ok(dest(result).includes('SCMM-Vortex/Framework/APPHOST-NOTICES.md'));
+  assert.equal(dest(result).filter(n=>n.startsWith('BepInEx/plugins/SCSE/')).length,3);
+  assert.ok(!dest(result).some(n=>/\/(cli|sdk)\//.test(n)));
+  assert.equal(ext.isReviewedRoot(result.instructions.slice(1),inventory),false);
+  assert.equal(ext.isReviewedRoot([...result.instructions,{type:'copy',source:'evildoer.exe',destination:'Sandcastle.exe'}],inventory),false);
+});
+test('player archive rejects additions, omissions and modified payload',async t=>{
+  const bad=await makePlayer(t,prefix,['manager/evil.exe']);
+  await assert.rejects(ext.installRelease(bad.files,bad.root),/layout/);
+  const good=await makePlayer(t);
+  await assert.rejects(ext.installRelease(good.files.filter(n=>!n.endsWith('APPHOST-NOTICES.md')),good.root),/layout/);
+  await put(good.root,prefix+'manager/SCMM.Desktop.dll','changed');
+  await assert.rejects(ext.installRelease(good.files,good.root),/checksum mismatch/);
+});

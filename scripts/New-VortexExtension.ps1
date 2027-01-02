@@ -57,8 +57,8 @@ $inventory = [ordered]@{schemaVersion=1;loaderSha256=$expectedHash;files=$files}
 [IO.File]::WriteAllText((Join-Path $package 'loader-inventory.json'), ($inventory | ConvertTo-Json -Depth 5), $utf8)
 $gamesMeta = [ordered]@{sandcastle=[ordered]@{name='Sandcastle';nexusGameId=$NexusGameId}}
 $info = [ordered]@{
-    name='Sandcastle';author='AnasaAyatan';version='0.2.0'
-    description='Unofficial Sandcastle Windows Steam support for the SCSE/SCMM runtime and combined framework and reviewed BepInEx loader.'
+    name='Sandcastle';author='AnasaAyatan';version='0.2.1'
+    description='Unofficial Sandcastle Windows Steam support for the SCSE/SCMM player, runtime and combined framework and reviewed BepInEx loader.'
     gameId=$NexusGameId;contributes=[ordered]@{games=$gamesMeta}
 }
 [IO.File]::WriteAllText((Join-Path $package 'info.json'), ($info | ConvertTo-Json -Depth 6), $utf8)
@@ -71,7 +71,7 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
     & node (Join-Path $root "vortex/verify-inventory.js") "$package"
     if ($LASTEXITCODE -ne 0) { throw 'Generated loader inventory failed extension validation.' }
 }
-$extensionZip = Join-Path $Destination 'Sandcastle-Vortex-Extension-v0.2.0.zip'
+$extensionZip = Join-Path $Destination 'Sandcastle-Vortex-Extension-v0.2.1.zip'
 Compress-Archive -Path (Join-Path $package '*') -DestinationPath $extensionZip
 Get-FileHash -LiteralPath $extensionZip -Algorithm SHA256
 Write-Host "VORTEX EXTENSION READY: $extensionZip" -ForegroundColor Green

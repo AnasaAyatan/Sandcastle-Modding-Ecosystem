@@ -2,7 +2,7 @@
 
 ## Unreleased maintenance — 0.12.1
 
-- Distribution: runtime-only, desktop, SDK and recovery modules with independent archive manifests, plus the complete bundle; Vortex extension 0.2.0 supports the exact runtime-only layout. See [package guide](MODULAR-PACKAGES.md).
+- Distribution: Player bundle, runtime-only, desktop, SDK and recovery modules with independent archive manifests, plus the complete bundle; Vortex extension 0.2.1 supports the exact Player and runtime-only layouts. See [package guide](MODULAR-PACKAGES.md).
 - Desktop: paste an existing vault path directly, see the actual active vault separately, and retain package selection on refresh. Replacement versions are filtered to the same mod ID.
 - In-game: reselecting a tab retains its row selection; the Compatibility report no longer overlaps the library caption.
 - Verification: the live monitor now pins the published 0.12.0 release bytes and supports the restart test for that release. Both build channels independently verify every packaged file against their checksum manifest.

@@ -6,7 +6,7 @@ $folder = Join-Path $Work "verify/$Channel"
 $package = Join-Path $folder 'Sandcastle-Modding-Ecosystem'
 $cli = Join-Path $package 'cli/SCMM.Cli.dll'
 # Independently verify the extracted package inventory and every payload digest.
-function Assert-PackageInventory([string]$package,[string]$Name) {
+function Assert-PackageInventory([string]$package,[string]$PackageName) {
     $manifest = Join-Path $package 'SHA256SUMS.txt'
     $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($line in Get-Content -LiteralPath $manifest) {
@@ -26,11 +26,11 @@ function Assert-PackageInventory([string]$package,[string]$Name) {
         $name = [IO.Path]::GetRelativePath($package, $file.FullName).Replace('\', '/')
         if ($name -ne 'SHA256SUMS.txt' -and !$seen.Contains($name)) { throw "Unlisted package file: $name" }
     }
-    Write-Host "$Channel $Name checksum inventory verified ($($seen.Count) payload files)"
+    Write-Host "$Channel $PackageName checksum inventory verified ($($seen.Count) payload files)"
 }
 Assert-PackageInventory $package 'Complete'
 $modules = @{}
-foreach ($module in 'Runtime','Desktop','SDK','Recovery') {
+foreach ($module in 'Runtime','Desktop','SDK','Recovery','Player') {
     $modules[$module] = Join-Path $Work "verify-modules/$Channel/$module/Sandcastle-Modding-Ecosystem"
     Assert-PackageInventory $modules[$module] $module
 }
@@ -42,6 +42,7 @@ function Assert-IdenticalFile($a,$b) {
     if ((Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash -cne
         (Get-FileHash -LiteralPath $b -Algorithm SHA256).Hash) { throw "Module payload differs: $a" }
 }
+$player = $modules['Player']
 $runtimeExpected = @('adapter/SCSE.BepInEx.dll','adapter/SCSE.Runtime.dll','adapter/SCSE.Sdk.dll','README.md','LICENSE','SHA256SUMS.txt')
 $runtimeActual = @(Get-ChildItem -LiteralPath $runtime -Recurse -File -Force | ForEach-Object {
     [IO.Path]::GetRelativePath($runtime, $_.FullName).Replace('\','/')
@@ -66,6 +67,23 @@ Assert-IdenticalFile "$recovery/compatibility/builds.json" "$package/compatibili
 if (Test-Path -LiteralPath "$recovery/cli/SCMM.Cli.exe") { throw 'Unneeded standalone recovery launcher shipped' }
 & node tests/vortex/check-package.js (Split-Path -Parent $runtime)
 if ($LASTEXITCODE) { throw 'Runtime-only Vortex mapping failed' }
+$playerNames = @(Get-ChildItem -LiteralPath $player -Recurse -File | ForEach-Object {
+    [IO.Path]::GetRelativePath($player,$_.FullName).Replace('\','/')
+})
+$desktopNames = @(Get-ChildItem -LiteralPath $desktop -Recurse -File | ForEach-Object {
+    [IO.Path]::GetRelativePath($desktop,$_.FullName).Replace('\','/')
+})
+$playerExpected = @($runtimeExpected + $desktopNames | Sort-Object -Unique)
+if ($playerNames.Count -ne $playerExpected.Count -or @($playerExpected | Where-Object { $_ -cnotin $playerNames }).Count) {
+    throw 'Incorrect player inventory'
+}
+foreach ($name in $playerNames | Where-Object { $_ -like 'adapter/*' -or $_ -like 'manager/*' }) {
+    Assert-IdenticalFile (Join-Path $player $name) (Join-Path $package $name)
+}
+& node tests/vortex/check-package.js (Split-Path -Parent $player)
+if ($LASTEXITCODE) { throw 'Player Vortex mapping failed' }
+& dotnet "$player/manager/SCMM.Desktop.dll" --self-test
+if ($LASTEXITCODE) { throw 'Player desktop startup failed' }
 # Both launchers must work in isolation, with no neighboring complete package.
 & dotnet "$desktop/manager/SCMM.Desktop.dll" --self-test
 if ($LASTEXITCODE) { throw 'Standalone desktop startup failed' }

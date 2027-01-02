@@ -23,6 +23,11 @@ const REQUIRED_RELEASE = [...ADAPTER.map(n => 'adapter/' + n),
   'compatibility/builds.json', 'README.md', 'Install.ps1', 'SHA256SUMS.txt'];
 const REQUIRED_RUNTIME = [...ADAPTER.map(n => 'adapter/' + n),
   'README.md', 'LICENSE', 'SHA256SUMS.txt'];
+// Player package: exact game adapter and standalone desktop manager only.
+const REQUIRED_PLAYER = [...REQUIRED_RUNTIME, 'APPHOST-NOTICES.md',
+  ...['SCMM.Desktop.exe','SCMM.Desktop.dll','SCMM.Desktop.deps.json','SCMM.Desktop.runtimeconfig.json',
+      'SCMM.Infrastructure.dll','SCSE.Core.dll','SCSE.ManagedHost.dll','SCSE.Runtime.dll','SCSE.Sdk.dll',
+      'compatibility/builds.json'].map(n=>'manager/'+n)];
 const HASH = /^[A-F0-9]{64}$/;
 
 function canonical(source, directory = false) {
@@ -144,7 +149,8 @@ async function installRelease(files, root) {
     return n.slice(prefix.length);
   });
   const runtime = exactSet(relatives, REQUIRED_RUNTIME);
-  if (!runtime && (!REQUIRED_RELEASE.every(n=>relatives.includes(n)) || relatives.some(n=>!releaseAllowed(n))))
+  const player = exactSet(relatives, REQUIRED_PLAYER);
+  if (!runtime && !player && (!REQUIRED_RELEASE.every(n=>relatives.includes(n)) || relatives.some(n=>!releaseAllowed(n))))
     throw Error('Unrecognized SCSE/SCMM release layout');
   const checksumFile = await regular(root, prefix + 'SHA256SUMS.txt');
   if ((await fs.promises.stat(checksumFile)).size > 65536) throw Error('Invalid checksum list size');
@@ -178,6 +184,14 @@ function isReviewedRoot(instructions, inventory) {
         const source=canonical(i.source);
         const n=source.startsWith(PREFIX)?source.slice(PREFIX.length):source;
         return REQUIRED_RUNTIME.includes(n) && runtimeDestination(n)===canonical(i.destination);
+      });
+    }
+    const playerRequired = REQUIRED_PLAYER.map(releaseDestination).filter(Boolean);
+    if (exactSet(destinations, playerRequired)) {
+      return instructions.every(i=>{
+        const source=canonical(i.source);
+        const n=source.startsWith(PREFIX)?source.slice(PREFIX.length):source;
+        return REQUIRED_PLAYER.includes(n) && releaseDestination(n)===canonical(i.destination);
       });
     }
     const releaseRequired = REQUIRED_RELEASE.map(releaseDestination).filter(Boolean);
@@ -231,4 +245,4 @@ function register(context, inventory) {
 }
 function init(context) { return register(context, require('./loader-inventory.json')); }
 module.exports = {default:init, register, installLoader, installRelease, fileMap, isReviewedRoot,
-  validateLoaderInventory, loaderDestination, releaseDestination, LOADER_SHA, REQUIRED_RELEASE, REQUIRED_RUNTIME};
+  validateLoaderInventory, loaderDestination, releaseDestination, LOADER_SHA, REQUIRED_RELEASE, REQUIRED_RUNTIME, REQUIRED_PLAYER};

@@ -6,7 +6,7 @@ import sys
 from package_online import PROJECT, ROOT, digest
 
 VERSION = "v0.12.1"
-EXTENSION = "Sandcastle-Vortex-Extension-v0.2.0.zip"
+EXTENSION = "Sandcastle-Vortex-Extension-v0.2.1.zip"
 PREVIOUS = "8e9f463eeaa4de31c593776d115775de202a073e32d8bfec5eaaa8825a45da45"
 DOCUMENTS = {
     "Install.ps1": "scripts/Install-ReleaseCandidate.ps1",
@@ -117,6 +117,23 @@ def split_modules(files, channel):
     return module_payloads
 
 
+def player_payload(modules, channel):
+    """Use the exact already-built runtime and standalone desktop payloads."""
+    runtime = modules["Runtime"]
+    desktop = modules["Desktop"]
+    payload = {n: runtime[n] for n in ADAPTER_PATHS}
+    payload.update({n: data for n, data in desktop.items() if n.startswith("manager/")})
+    payload.update({"LICENSE": desktop["LICENSE"],
+                    "APPHOST-NOTICES.md": desktop["APPHOST-NOTICES.md"],
+                    "README.md": (PROJECT / "docs/PACKAGE-PLAYER.md").read_bytes()})
+    if channel == "Nexus":
+        payload["README.md"] += b"\nThis Nexus edition excludes remote release checks and catalog downloads.\n"
+    else:
+        payload["README.md"] += b"\nThis GitHub edition provides opt-in release and catalog checks.\n"
+    payload["SHA256SUMS.txt"] = sums(payload)
+    return payload
+
+
 def write_archive(target, files, verify):
     with ZipFile(target, "x") as archive:
         for name in sorted(files):
@@ -141,6 +158,8 @@ def package(work, channel):
     for module, payload in modules.items():
         target = output / f"Sandcastle-{module}-{VERSION}{suffix}.zip"
         write_archive(target, payload, work / "verify-modules" / channel / module)
+    target = output / f"Sandcastle-Player-{VERSION}{suffix}.zip"
+    write_archive(target, player_payload(modules, channel), work / "verify-modules" / channel / "Player")
     if channel == "GitHub":
         # New-VortexExtension.ps1 builds this from the exact reviewed loader
         # and the current original extension source. Do not reuse old JS.

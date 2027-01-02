@@ -11,7 +11,7 @@ installation utility is bundled.
   Unity IL2CPP win-x64 build 794 (54792c7), obtained separately.
 - Verify the downloaded ZIP against the release checksum list. Extract to a
   new folder and verify the individual files against its SHA256SUMS.txt.
-- Vortex users: install the matching Sandcastle Vortex extension **0.2.0**,
+- Vortex users: install the matching Sandcastle Vortex extension **0.2.1**,
   install the official BepInEx loader and this runtime as separate mods, and
   deploy. Do not also install the complete bundle or run Install.ps1.
   Disable your previous runtime and purge its deployment before upgrading.
