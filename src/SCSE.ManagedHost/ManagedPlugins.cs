@@ -154,6 +154,7 @@ public static class ManagedPlugins
         public int Count => Running ? lifecycle.Count : 0;
         public bool WantsGameplay => lifecycle.WantsGameplay;
         public void ObserveGameplay(GameplaySnapshot snapshot) => lifecycle.ObserveGameplay(snapshot);
+        public void ObserveGameplayUnavailable() => lifecycle.ObserveGameplayUnavailable();
         public void Frame(TimeSpan elapsed) => lifecycle.Frame(elapsed);
         public void Observe(int handle, string name) => lifecycle.Observe(handle, name, SceneObservationOrigin.UnityGui);
         public void Dispose()

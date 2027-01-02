@@ -1,7 +1,7 @@
 name: Verify manager preview
 on:
   push:
-    branches: ['feature/gameplay-0.12', 'main']
+    branches: ['feature/gameplay-0.12', 'feature/scse-interaction-events', 'main']
   workflow_dispatch:
 permissions:
   contents: read

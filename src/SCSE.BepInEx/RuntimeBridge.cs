@@ -45,6 +45,8 @@ internal static class RuntimeBridge
                     sink.LogInfo("scse.runtime.empty");
                     return;
                 }
+                reader?.Reset(); // F8 may have sampled before the managed session started.
+                nextSample = 0;
                 session=ManagedPlugins.Start(activation.Plan,activation.Code,(id,phase,message)=>
                     sink.LogInfo($"scse.runtime.mod: {id} | {phase} | {message}"));
                 foreach (var item in activation.Document.Plugins)
@@ -54,6 +56,13 @@ internal static class RuntimeBridge
             }
             if(session is { Running:true } && (lastHandle!=handle || lastName!=name))
             {
+                if (lastHandle.HasValue)
+                {
+                    reader?.Reset();
+                    nextSample = 0;
+                    GameplayStatus = "Game state pending";
+                    session.ObserveGameplayUnavailable();
+                }
                 lastHandle=handle; lastName=name;
                 session.Observe(handle,name);
                 sink.LogInfo("scse.runtime.scene: "+name);
@@ -93,25 +102,30 @@ internal static class RuntimeBridge
             }
             change = reader.ReadChange();
             if (reader.Current is null) GameplayStatus = "Waiting for Sandcastle";
-            if (change is null) return;
-            if (!reportedGameState)
+            if (change is not null && !reportedGameState)
             {
                 reportedGameState = true;
                 log?.LogInfo("scse.gameplay.ready");
             }
-            var item = change.ActiveItemType ?? "none";
-            var mode = change.IsPaused ? "paused" : "active";
-            var summary = $"{change.Phase}  |  {mode}  |  Item: {item}";
-            GameplayStatus = summary.Length <= 75 ? summary : summary.Substring(0, 72) + "...";
+            if (change is not null)
+            {
+                var item = change.ActiveItemType ?? "none";
+                var mode = change.IsPaused ? "paused" : "active";
+                var summary = $"{change.Phase}  |  {mode}  |  Item: {item}";
+                GameplayStatus = summary.Length <= 75 ? summary : summary.Substring(0, 72) + "...";
+            }
         }
         catch (Exception error)
         {
             unavailable = true;
+            reader?.Reset();
             GameplayStatus = "Gameplay data unavailable. Check the BepInEx log.";
             log?.LogWarning("scse.gameplay.unavailable: " + error.GetBaseException().GetType().Name);
-            return;
+            change = null;
         }
-        session?.ObserveGameplay(change);
+        // Outside the binding catch: plugin callback failures remain session failures.
+        if (change is not null) session?.ObserveGameplay(change);
+        else if (reader?.Current is null) session?.ObserveGameplayUnavailable();
     }
 
     private static long previousTimestamp;

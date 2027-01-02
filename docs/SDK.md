@@ -94,6 +94,31 @@ The adapter reads public members from the local generated wrappers on the Unity 
 
 Each plugin may register eight gameplay callbacks within the session limit of 256. A throwing callback stops the managed session and triggers reverse cleanup. An unavailable game binding disables the feed for the launch and records scse.gameplay.unavailable in the BepInEx log. The first successful reading records scse.gameplay.ready. Check F9 then F8 to see the latest state.
 
+## Interaction transitions (development branch; not in 0.12.0)
+
+The optional `IModInteractionContext` is an additive capability for new plugins built against this development SDK. Require a release containing it before redistribution. The SDK assembly identity and manifest API remain unchanged.
+
+~~~csharp
+private IDisposable? interaction;
+public void Initialize(IModContext context)
+{
+    if (context is IModInteractionContext events)
+        interaction = events.SubscribeInteraction(change =>
+        {
+            if ((change.Changes & GameplayChangeKind.ActionPhase) != 0)
+                context.Log(ModLogLevel.Information,
+                    "Observed action phase: " + change.Current?.ActionPhase);
+        });
+}
+public void Start() { }
+public void Stop() => interaction?.Dispose();
+~~~
+
+- The first sample is `Available`; loss of the observed game, scene change or a binding failure invalidates the previous sample with `Unavailable` when there was a previous sample. A restored feed begins with a fresh baseline.
+- Subsequent transitions combine flags for changed phase, pause, active item, action phase and drag phase. Cursor-only updates stay on the existing raw gameplay feed. Previous includes the most recent raw sample, not just the previous transition.
+- Callbacks run synchronously on the owner thread in dependency order within each feed (raw callbacks before transition callbacks). Registration is limited to eight per plugin and 256 for this feed. Dispose the token to cancel it.
+- This is observation, not a synchronous game hook or proof of successful placement. Do not interpret a drag/action label as a completed build, or use the cursor to infer a constructed object. Fast changes can be missed between samples. No item, asset, physics or world mutation is exposed.
+
 ## Per-frame updates in 0.11
 
 The live host offers an optional capability through the existing plugin context.

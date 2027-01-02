@@ -10,7 +10,10 @@ public sealed class PersistentLifecycle : IDisposable
     private readonly List<Subscription<SceneObservation>> subscriptions = new();
     private readonly List<Subscription<FrameUpdate>> frames = new();
     private readonly List<Subscription<GameplaySnapshot>> gameplay = new();
-    public bool WantsGameplay => Running && gameplay.Exists(item => item.Handler != null);
+    private readonly List<Subscription<GameplayTransition>> interactions = new();
+    private GameplaySnapshot? lastGameplay;
+    public bool WantsGameplay => Running && (gameplay.Exists(item => item.Handler != null) ||
+        interactions.Exists(item => item.Handler != null));
     private long frameSequence;
     private readonly Action<string, string, string> log;
     private bool registrationOpen = true, stopping;
@@ -52,6 +55,7 @@ public sealed class PersistentLifecycle : IDisposable
             session.SortByDependency(session.subscriptions);
             session.SortByDependency(session.frames);
             session.SortByDependency(session.gameplay);
+            session.SortByDependency(session.interactions);
             session.registrationOpen = false;
             session.Running = true;
             return session;
@@ -93,7 +97,21 @@ public sealed class PersistentLifecycle : IDisposable
     {
         CheckThread();
         if (!Running || stopping) return;
+        var transition = GameplayTransition.Between(lastGameplay, snapshot);
+        lastGameplay = snapshot;
         Dispatch(gameplay, snapshot, "gameplay-error");
+        if (transition is not null && Running)
+            Dispatch(interactions, transition, "interaction-error");
+    }
+
+    /// <summary>Invalidate the previous sample after loss of the game or scene/binding changes.</summary>
+    public void ObserveGameplayUnavailable()
+    {
+        CheckThread();
+        if (!Running || stopping) return;
+        var transition = GameplayTransition.Between(lastGameplay, null);
+        lastGameplay = null;
+        if (transition is not null) Dispatch(interactions, transition, "interaction-error");
     }
 
     private void SortByDependency<T>(List<Subscription<T>> callbacks)
@@ -149,10 +167,13 @@ public sealed class PersistentLifecycle : IDisposable
         frames.Clear();
         foreach (var subscription in gameplay) subscription.Dispose();
         gameplay.Clear();
+        foreach (var interaction in interactions) interaction.Dispose();
+        interactions.Clear();
+        lastGameplay = null;
         attempted.Clear();
     }
 
-    private sealed class Context : IModConfigurationContext, IModSceneContext, IModFrameContext, IModGameplayContext
+    private sealed class Context : IModConfigurationContext, IModSceneContext, IModFrameContext, IModGameplayContext, IModInteractionContext
     {
         private readonly PersistentLifecycle owner;
         private readonly IReadOnlyDictionary<string,string> settings;
@@ -174,6 +195,9 @@ public sealed class PersistentLifecycle : IDisposable
 
         public IDisposable SubscribeGameplay(Action<GameplaySnapshot> handler) =>
             Register(owner.gameplay, handler);
+
+        public IDisposable SubscribeInteraction(Action<GameplayTransition> handler) =>
+            Register(owner.interactions, handler);
 
         private IDisposable Register<T>(List<Subscription<T>> callbacks, Action<T> handler)
         {
