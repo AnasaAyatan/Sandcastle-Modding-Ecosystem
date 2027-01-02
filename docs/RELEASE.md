@@ -1,5 +1,13 @@
 # Release history and packaging
 
+## Unreleased maintenance
+
+- Desktop: paste an existing vault path directly, see the actual active vault separately, and retain package selection on refresh. Replacement versions are filtered to the same mod ID.
+- In-game: reselecting a tab retains its row selection; the Compatibility report no longer overlaps the library caption.
+- Verification: the live monitor now pins the published 0.12.0 release bytes and supports the restart test for that release. Both build channels independently verify every packaged file against their checksum manifest.
+- The cleanup branch is for review and testing. The published 0.12.0 archives and release tag are unchanged. Runtime approval, compatibility and save-protection rules remain in place.
+
+
 [0.12.0](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.12.0) is the regular distribution of the previously tested 0.12.0 preview. It adds gameplay observations for trusted plugins and a live phase and item display on F8. See the [release notes](NOTES-0.12.0.md) and [sample plugin](SDK.md#gameplay-observations-in-012).
 
 [0.11.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.11.0-preview) adds next-launch selection and settings, save comparisons with that selection and a frame callback. See [release notes](NOTES-0.11.0.md) and the [upgrade guide](RELEASE-CANDIDATE.md#upgrading-from-010x-or-011x).

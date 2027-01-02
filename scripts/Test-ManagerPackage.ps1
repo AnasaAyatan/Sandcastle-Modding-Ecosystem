@@ -5,6 +5,27 @@ $ErrorActionPreference = 'Stop'
 $folder = Join-Path $Work "verify/$Channel"
 $package = Join-Path $folder 'Sandcastle-Modding-Ecosystem'
 $cli = Join-Path $package 'cli/SCMM.Cli.dll'
+# Independently verify the extracted package inventory and every payload digest.
+$manifest = Join-Path $package 'SHA256SUMS.txt'
+$seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($line in Get-Content -LiteralPath $manifest) {
+    $entry = [regex]::Match($line, '^([A-F0-9]{64})  ([A-Za-z0-9._/-]+)$')
+    if (!$entry.Success) { throw "Invalid package checksum line" }
+    $hash = $entry.Groups[1].Value
+    $name = $entry.Groups[2].Value
+    if ($name.StartsWith('/') -or ($name.Split('/') | Where-Object { $_ -in @('', '.', '..') }) -or !$seen.Add($name)) {
+        throw "Invalid or duplicate package path: $name"
+    }
+    $file = Join-Path $package $name
+    if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -cne $hash) {
+        throw "Package checksum mismatch: $name"
+    }
+}
+foreach ($file in Get-ChildItem -LiteralPath $package -Recurse -File -Force) {
+    $name = [IO.Path]::GetRelativePath($package, $file.FullName).Replace('\', '/')
+    if ($name -ne 'SHA256SUMS.txt' -and !$seen.Contains($name)) { throw "Unlisted package file: $name" }
+}
+Write-Host "$Channel package checksum inventory verified ($($seen.Count) payload files)"
 function Invoke-PackageCommand {
     & dotnet "$cli" @args
     if ($LASTEXITCODE) { throw "Failure in $Channel CLI command $($args[0])" }

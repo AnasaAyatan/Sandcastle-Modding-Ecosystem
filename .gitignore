@@ -6,6 +6,8 @@
 *.user
 *.suo
 TestResults/
+**/__pycache__/
+*.pyc
 artifacts/
 # Local game/API data and proprietary binaries
 /game/
