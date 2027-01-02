@@ -25,7 +25,8 @@ jobs:
       - name: Build, package and test both distributions
         shell: pwsh
         env:
-          SCMM_FIRST_REGULAR_RELEASE: ${{ github.event_name == 'push' && github.event.head_commit.message == 'release: publish SCSE and SCMM 0.12.0 after Windows checks' }}
+          SCMM_FIRST_REGULAR_RELEASE: >-
+            ${{ github.event_name == 'push' && github.event.head_commit.message == 'release: finalize regular v0.12.0 packaging' }}
         run: ./scripts/Build-ManagerPreview.ps1
       - uses: actions/upload-artifact@v4
         with:
@@ -37,7 +38,7 @@ jobs:
     name: Publish the reviewed GitHub release
     needs: adapter
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: publish SCSE and SCMM 0.12.0 after Windows checks'
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: finalize regular v0.12.0 packaging'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
