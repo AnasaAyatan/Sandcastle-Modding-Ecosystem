@@ -14,7 +14,7 @@ The tester reported that the guided title-screen test worked. The requested sequ
 
 ### Check persistence separately
 
-From a current checkout on Windows, close Sandcastle and run the monitor. It checks the deployed 0.11 preview and BepInEx 794, backs up the save folder, and guides three title-screen launches. Keep existing worlds closed.
+From a current checkout on Windows, close Sandcastle and run the monitor. It checks the deployed 0.12.0 GitHub release and BepInEx 794, backs up the save folder, and guides three title-screen launches. Keep existing worlds closed.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-SandcastleLive.ps1 -Mode Restart

@@ -8,15 +8,16 @@ param(
     [ValidateRange(10,600)][int]$StartupSeconds=150
 )
 $ErrorActionPreference='Stop'
-$releaseHash='D85D477C6D4104B854063073DAF5689C1ECFD04B7BC199393EB73D62CD8B968E'
-$releaseFile='Sandcastle-Modding-Ecosystem-v0.11.0-preview.zip'
-$releaseUrl="https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.11.0-preview/$releaseFile"
+# These hashes pin the published GitHub ZIP and its adapter payload, not a rebuilt candidate.
+$releaseHash='028E4BCC552D97315167CD7E03208AD6345BAF828E7587E574BF94ABBC48178B'
+$releaseFile='Sandcastle-Modding-Ecosystem-v0.12.0.zip'
+$releaseUrl="https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/download/v0.12.0/$releaseFile"
 $required=[ordered]@{
     'BepInEx\core\BepInEx.Core.dll'='8C3FF9591881426EB4A271CDD1969EEC5B7E3F29F164EE070FBDDAED18A465AF'
     'BepInEx\core\BepInEx.Unity.IL2CPP.dll'='E46B8D51D34F09317897AD0797302055E193C5FDAD7DD2CAC8710C41C28A76B7'
-    'BepInEx\plugins\SCSE\SCSE.BepInEx.dll'='289E702B531AB31631B0487DA40ADFFB64571DF63CE53F4447EEE8850679A6DA'
-    'BepInEx\plugins\SCSE\SCSE.Runtime.dll'='343597988425C103819B16B10FE98F70C8A93C76FE92EE7E87126604A328F68C'
-    'BepInEx\plugins\SCSE\SCSE.Sdk.dll'='0A7321FF798AB0CA7F516EC5C1EE8E6C7796FFC58EE87946EB3F80C2FDEE1110'
+    'BepInEx\plugins\SCSE\SCSE.BepInEx.dll'='B9DF318AD91636240026376C56FDB02B27A9FFA125B48D8D67CB4E22502C429D'
+    'BepInEx\plugins\SCSE\SCSE.Runtime.dll'='707A5D6024321224F7725FFA579A71EB8D6EFC6EA106231A01A7954788F3E494'
+    'BepInEx\plugins\SCSE\SCSE.Sdk.dll'='CD3C6A1CD6EFFD5B469B3BA3376F41F9AD634623B6E8C8146EB7CF1479DD1F6D'
 }
 
 function Get-ScmmDeployment([string]$Game) {
@@ -41,7 +42,7 @@ function Get-ScmmTools([string]$Folder) {
     $base="$Folder\tools\Sandcastle-Modding-Ecosystem"
     & dotnet "$base\manager\SCMM.Desktop.dll" --self-test | Out-Host
     if ($LASTEXITCODE) { throw 'Desktop startup failed. Check .NET 10 Desktop Runtime x64.' }
-    Write-Host '[PASS] v0.11.0 preview checksum and desktop self-test'
+    Write-Host '[PASS] v0.12.0 release checksum and desktop self-test'
     return $base
 }
 
@@ -112,7 +113,7 @@ function Get-ScmmSignals([string]$Text,[int]$ProcessNumber,[datetime]$Started,[s
     } catch { return }
     if ($meta.processId -ne $ProcessNumber -or $utc -lt $Started.ToUniversalTime().AddSeconds(-2) -or
         $meta.runId -notmatch '^[a-f0-9]{32}$' -or $meta.runId -eq $PriorRun) { return }
-    $identity=($meta.productVersion -eq '0.11.0' -and $meta.buildId -eq '27471280' -and
+    $identity=($meta.productVersion -eq '0.12.0' -and $meta.buildId -eq '27471280' -and
         $meta.baselineMatches -eq $true -and $meta.processArchitecture -eq 'X64')
     foreach ($relative in $required.Keys) {
         $name=Split-Path $relative -Leaf
@@ -179,10 +180,10 @@ function Get-ScmmFixture([string]$Root) {
     $doc=Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
     $core=@($doc.Plugins | Where-Object { $_.Manifest.Id -ceq 'example.managed-core' })
     $ext=@($doc.Plugins | Where-Object { $_.Manifest.Id -ceq 'example.managed-extension' })
-    if ($doc.BuildId -ne '27471280' -or $doc.ProductVersion -cne '0.11.0' -or $doc.ReviewSha256 -cnotmatch '^[A-F0-9]{64}$' -or
+    if ($doc.BuildId -ne '27471280' -or $doc.ProductVersion -cne '0.12.0' -or $doc.ReviewSha256 -cnotmatch '^[A-F0-9]{64}$' -or
         $doc.Plugins.Count -ne 2 -or $core.Count -ne 1 -or $ext.Count -ne 1 -or
         $core[0].Settings.greeting -cne 'Hello from a validated SCMM setting') {
-        throw 'This test needs the two managed samples and their prepared greeting in a 0.11 desktop approval.'
+        throw 'This test needs the two managed samples and their prepared greeting in a 0.12 desktop approval.'
     }
     $id=[guid]::Parse($doc.ApprovalId)
     $selection=Join-Path $Root ('launch-'+$id.ToString('N')+'.json')
@@ -248,7 +249,7 @@ function Assert-ScmmRestartLog($Evidence,$Fixture,[int]$Phase,[string[]]$PriorId
 }
 
 function Start-ScmmRestarts([string]$Folder,$Before,$Fixture) {
-    $report=[ordered]@{ Status='Incomplete'; Build='27471280'; Framework='0.11.0'; Launches=@() }
+    $report=[ordered]@{ Status='Incomplete'; Build='27471280'; Framework='0.12.0'; Launches=@() }
     $reportPath=Join-Path $Folder 'restart-summary.json'
     $ids=@()
     $instructions=@(
@@ -369,7 +370,7 @@ function Start-ScmmTest {
     Assert-ScmmClosed
     $homeFolder=[Environment]::GetFolderPath('MyDocuments')
     if (!$homeFolder) { throw 'Documents folder unavailable.' }
-    $folder=Join-Path $homeFolder ("Sandcastle-Save-Backups\test-011-"+[guid]::NewGuid().ToString('N'))
+    $folder=Join-Path $homeFolder ("Sandcastle-Save-Backups\test-012-"+[guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $folder | Out-Null
     Write-Host "Private test folder: $folder"
     $package=Get-ScmmTools $folder
@@ -416,7 +417,7 @@ function Start-ScmmTest {
     $null=Invoke-ScmmReport save-verify "$folder\before"
     $difference=Compare-ScmmSaves $before $after
     $summary=[ordered]@{
-        Build='27471280'; Framework='0.11.0'; VerifiedBackups=$true
+        Build='27471280'; Framework='0.12.0'; VerifiedBackups=$true
         FreshPreflight=($null -ne $evidence); Session=$evidence; SaveChanges=$difference
     } | ConvertTo-Json -Depth 5
     Set-Content -LiteralPath "$folder\summary.json" -Encoding UTF8 -Value $summary
@@ -439,7 +440,7 @@ function Test-ScmmRestarts([string]$Folder,[string]$Header,[datetime]$Now) {
         @{ Manifest=@{ Id='example.managed-extension' }; ArchiveSha256=$ext; Settings=@{} }
     )
     $activation=Join-Path $userRoot 'runtime-activation.json'
-    @{ ApprovalId=$approval; Profile='demo'; BuildId='27471280'; ProductVersion='0.11.0'; ReviewSha256=$review; Plugins=$plugins } |
+    @{ ApprovalId=$approval; Profile='demo'; BuildId='27471280'; ProductVersion='0.12.0'; ReviewSha256=$review; Plugins=$plugins } |
         ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $activation -Encoding UTF8
     [IO.File]::WriteAllText("$userRoot\runtime-activation.sha256",(Get-FileHash -LiteralPath $activation).Hash)
     $selection=Join-Path $userRoot ('launch-'+$approval.ToString('N')+'.json')
@@ -527,7 +528,7 @@ function Test-ScmmWatcher {
     $id=[guid]::NewGuid().ToString('N')
     $line=@{
         eventName='scse.diagnostic.preflight.v2'; observedUtc=$now.ToString('o'); runId=$id; processId=712
-        buildId='27471280'; productVersion='0.11.0'; processArchitecture='X64'; baselineMatches=$true; assemblyHashes=$hashes
+        buildId='27471280'; productVersion='0.12.0'; processArchitecture='X64'; baselineMatches=$true; assemblyHashes=$hashes
     } | ConvertTo-Json -Compress
     $prefix='[Info   :SCSE & SCMM Diagnostics] '
     $events=@($line,'scmm.ui-preview.gui-callback','scmm.ui-preview.hotkey: F9',
@@ -543,7 +544,7 @@ function Test-ScmmWatcher {
     if (Get-ScmmSignals $raw 712 $now $id) { throw 'Stale run accepted' }
     if (Get-ScmmSignals $raw 999 $now '') { throw 'Stale process accepted' }
     if (Get-ScmmSignals $raw 712 ($now.AddMinutes(1)) '') { throw 'Stale timestamp accepted' }
-    if ((Get-ScmmSignals ($raw.Replace('0.11.0','0.10.0')) 712 $now '').NavigationPassed) { throw 'Old framework accepted' }
+    if ((Get-ScmmSignals ($raw.Replace('0.12.0','0.11.0')) 712 $now '').NavigationPassed) { throw 'Old framework accepted' }
     if ((Get-ScmmSignals ($raw.Replace('hotkey: F9','hotkey: F6')) 712 $now '').NavigationPassed) { throw 'Mouse-only navigation counted as F9' }
     if ((Get-ScmmSignals ($raw.Replace('NextLaunch','Library')) 712 $now '').NavigationPassed) { throw 'Missing tab accepted' }
     if ((Get-ScmmSignals ($raw+'[Fatal  : BepInEx] sample') 712 $now '').NavigationPassed) { throw 'Fatal log accepted' }
