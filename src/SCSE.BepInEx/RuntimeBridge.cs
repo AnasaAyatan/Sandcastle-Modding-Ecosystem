@@ -71,15 +71,62 @@ internal static class RuntimeBridge
             };
         }
     }
-    private static long previousTimestamp;
-    internal static void Frame()
+    private static GameplayReader? reader;
+    private static bool unavailable, reportedGameState;
+    private static long nextSample;
+    internal static string GameplayStatus { get; private set; } = "Game state pending";
+
+    // Sample from Update on Unity's thread. A changed game binding disables only
+    // this optional feed. Subscriber exceptions follow the normal session cleanup.
+    private static void SampleGameplay(long now, bool showStatus)
     {
-        if (session is not { Running: true } || stopped) return;
+        if (unavailable || build is null || now < nextSample ||
+            (!showStatus && session?.WantsGameplay != true)) return;
+        nextSample = now + System.Diagnostics.Stopwatch.Frequency / 10;
+        Sandcastle.Mods.Sdk.GameplaySnapshot? change;
+        try
+        {
+            if (reader == null)
+            {
+                var type = Type.GetType("Game, Assembly-CSharp", throwOnError: true)!;
+                reader = new GameplayReader(type);
+            }
+            change = reader.ReadChange();
+            if (reader.Current is null) GameplayStatus = "Waiting for Sandcastle";
+            if (change is null) return;
+            if (!reportedGameState)
+            {
+                reportedGameState = true;
+                log?.LogInfo("scse.gameplay.ready");
+            }
+            var item = change.ActiveItemType ?? "none";
+            var mode = change.IsPaused ? "paused" : "active";
+            var summary = $"{change.Phase}  |  {mode}  |  Item: {item}";
+            GameplayStatus = summary.Length <= 75 ? summary : summary.Substring(0, 72) + "...";
+        }
+        catch (Exception error)
+        {
+            unavailable = true;
+            GameplayStatus = "Gameplay data unavailable. Check the BepInEx log.";
+            log?.LogWarning("scse.gameplay.unavailable: " + error.GetBaseException().GetType().Name);
+            return;
+        }
+        session?.ObserveGameplay(change);
+    }
+
+    private static long previousTimestamp;
+    internal static void Frame(bool showStatus)
+    {
+        if (!showStatus && session is not { Running: true }) return;
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         var elapsed = previousTimestamp == 0 ? TimeSpan.Zero :
             TimeSpan.FromSeconds((now - previousTimestamp) / (double)System.Diagnostics.Stopwatch.Frequency);
         previousTimestamp = now;
-        try { session.Frame(elapsed); }
+        try
+        {
+            session?.Frame(elapsed);
+            SampleGameplay(now, showStatus);
+        }
         catch (Exception error)
         {
             log?.LogWarning("scse.runtime.frame-failed: " + error.GetType().Name);

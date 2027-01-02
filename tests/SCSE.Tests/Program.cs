@@ -164,5 +164,6 @@ ManagedPreviewTests.Run(Test);
 SceneObservationTests.Run(Test);
 RuntimeActivationTests.Run(Test);
 FrameTests.Run(Test);
+GameplayTests.Run(Test);
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

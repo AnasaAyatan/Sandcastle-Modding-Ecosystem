@@ -16,7 +16,7 @@ if (($usage.Contains('check-updates') -ne $online) -or ($usage.Contains('catalog
 }
 if ($online -and $env:GITHUB_ACTIONS -eq 'true') {
     $release = (Invoke-PackageCommand check-updates) | ConvertFrom-Json
-    if ($release.InstalledTag -ne 'v0.11.0-preview' -or $release.Sha256 -notmatch '^[A-F0-9]{64}$') {
+    if ($release.InstalledTag -ne 'v0.12.0-preview' -or $release.Sha256 -notmatch '^[A-F0-9]{64}$') {
         throw 'Invalid online release check response'
     }
     Write-Host "GitHub metadata check passed for $($release.LatestTag)"

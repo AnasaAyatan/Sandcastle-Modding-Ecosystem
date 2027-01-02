@@ -1,6 +1,6 @@
 # Draft SDK and mod profiles
 
-SCSE 0.11.0 keeps plugin API 0.1.0 and adds the optional frame callback described below. Build against the included SCSE.Sdk.dll. Plugins using the new interface require SCSE 0.11 or later.
+SCSE 0.12.0 keeps plugin API 0.1.0 and the SDK assembly binding. Build against the included SCSE.Sdk.dll. Plugins referencing the new gameplay interface require SCSE 0.12 or later.
 
 ## Lifecycle contract
 
@@ -58,6 +58,41 @@ public void Stop() => observation?.Dispose();
 ```
 
 The released adapter observes the active scene on the UI thread after startup and again when the observed handle or name changes. This is a read-only snapshot. It exposes no Unity objects or writable game state. The offline simulator can supply synthetic observations. Dispose of subscriptions during cleanup.
+
+## Gameplay observations in 0.12
+
+Build with the 0.12 SDK, keep the manifest API at 0.1.0 and list SCSE 0.12 or later as a requirement. The desktop simulator can omit this capability. Register during Initialize or Start and dispose the returned token in Stop.
+
+~~~csharp
+private IDisposable? gameplay;
+private string? lastTool;
+public void Initialize(IModContext context)
+{
+    if (context is IModGameplayContext game)
+        gameplay = game.SubscribeGameplay(state =>
+        {
+            string tool = state.ActiveItemType ?? "none";
+            if (lastTool == tool) return;
+            lastTool = tool;
+            context.Log(ModLogLevel.Information, "Active item: " + tool);
+        });
+}
+public void Start() { }
+public void Stop() => gameplay?.Dispose();
+~~~
+
+GameplaySnapshot contains immutable copies of the observed values.
+
+| Member | Meaning |
+| --- | --- |
+| Phase, IsPaused | Game phase label and pause flag, including title-screen observations. |
+| ActiveItemType | Type name reported by the held item, or null when unavailable. |
+| ActionPhase, DragPhase | Current interaction phase labels. Both can be null while controls are unavailable. |
+| CursorPosition | Nullable System.Numerics.Vector3 copied from the game's cursor position. Missing or nonfinite values produce null. |
+
+The adapter reads public members from the local generated wrappers on the Unity thread up to ten times per second, only while F8 is visible or a plugin subscribes. It sends the first sample and subsequent changes in dependency order. Short actions can fall between samples. Cursor movement alone can trigger delivery. A sample does not confirm that a construction operation succeeded.
+
+Each plugin may register eight gameplay callbacks within the session limit of 256. A throwing callback stops the managed session and triggers reverse cleanup. An unavailable game binding disables the feed for the launch and records scse.gameplay.unavailable in the BepInEx log. The first successful reading records scse.gameplay.ready. Check F9 then F8 to see the latest state.
 
 ## Per-frame updates in 0.11
 

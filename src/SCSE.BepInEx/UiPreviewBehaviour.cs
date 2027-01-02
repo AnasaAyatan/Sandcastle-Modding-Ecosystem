@@ -289,7 +289,7 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
     }
 
 #if SCSE_RELEASE_RUNTIME
-    public void Update() => RuntimeBridge.Frame();
+    public void Update() => RuntimeBridge.Frame(state is { Visible: true, Page: UiPreviewPage.Compatibility });
     public void OnApplicationQuit() => RuntimeBridge.Stop();
     public void OnDestroy() => RuntimeBridge.Stop();
 #endif
@@ -509,12 +509,13 @@ internal static class UiPreviewRenderer
                 "SCSE / SCMM: " + SdkInfo.ProductVersion + "   |   SDK API: " + SdkInfo.ApiVersion,
                 view is null ? "Published offline plan: unavailable" : (view.PlanValid ? "Published offline plan: valid (pending edits not included)" : "Published offline plan: blocked"),
 #if SCSE_RELEASE_RUNTIME
-                RuntimeBridge.Status
+                RuntimeBridge.Status,
+                RuntimeBridge.GameplayStatus
 #else
                 "Runtime hooks and mod installation: disabled"
 #endif
             };
-            for (int i = 0; i < lines.Length; i++) GUI.Label(new Rect(x + 20, y + 152 + i * 22, w - 40, 22), lines[i]);
+            for (int i = 0; i < lines.Length; i++) GUI.Label(new Rect(x + 20, y + 136 + i * 21, w - 40, 21), lines[i]);
             if (view is not null)
             {
                 var items = view.PlanValid ? view.LoadOrder : view.Errors;

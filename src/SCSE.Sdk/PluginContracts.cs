@@ -1,10 +1,10 @@
 namespace Sandcastle.Mods.Sdk;
 
-/// <summary>Provisional API; game capabilities will be added only after runtime verification.</summary>
+/// <summary>Core contract version and distribution version. Check optional capabilities at runtime.</summary>
 public static class SdkInfo
 {
     public const string ApiVersion = "0.1.0";
-    public const string ProductVersion = "0.11.0";
+    public const string ProductVersion = "0.12.0";
 }
 
 public enum ModLogLevel { Information, Warning, Error }
@@ -26,7 +26,7 @@ public interface IModConfigurationContext : IModContext
 
 /// <summary>
 /// Draft lifecycle for trusted plugin instances. Stop must tolerate partial initialization,
-/// including an exception during Initialize or Start. No live game calls are supported yet.
+/// including an exception during Initialize or Start.
 /// </summary>
 public interface IModPlugin
 {

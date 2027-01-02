@@ -8,10 +8,10 @@ It is an unofficial game extension, not a Nexus service or a replacement for SCM
 
 ## Install with Vortex
 
-For upgrades, disable the old runtime profile, back up your saves and vault, then disable the previous framework and purge before deploying the replacement. Never enable both framework versions. Reapprove your trusted plugins in 0.11. Automated checks cover the new ZIP mapping. The live deployment record below applies to the previous version.
+For upgrades, disable the old runtime profile, back up your saves and vault, then disable the previous framework and purge before deploying the replacement. Never enable both framework versions. Reapprove your trusted plugins in 0.12. Automated checks cover the new ZIP mapping. The live deployment record below applies to the previous version.
 
 1. Back up your saves, close Sandcastle and pause Steam Cloud for the first test. Use a clean Steam installation of build `27471280` and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for Windows x64.
-2. Get both ZIPs from the [GitHub preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.11.0-preview). Check them against the published `SHA256SUMS.txt`. Obtain [BepInEx build 794](https://builds.bepinex.dev/projects/bepinex_be/794/) separately. Select **Unity.IL2CPP-win-x64** with commit **54792c7**.
+2. Get both ZIPs from the [GitHub preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.12.0-preview). Check them against the published `SHA256SUMS.txt`. Obtain [BepInEx build 794](https://builds.bepinex.dev/projects/bepinex_be/794/) separately. Select **Unity.IL2CPP-win-x64** with commit **54792c7**.
 3. In Vortex, use **Extensions** to install `Sandcastle-Vortex-Extension-v0.1.0.zip`. Restart Vortex, find **Sandcastle** and select **Manage**.
 4. In **Mods**, install the original loader ZIP and the combined framework ZIP separately. Enable both and select **Deploy Mods**. Stop if Vortex reports unexpected conflicts. Do not run the manual installer.
 5. Launch through Steam and press **F9** at the title screen. Close Sandcastle before importing plugins in `SCMM-Vortex/Framework/manager/SCMM.Desktop.exe` inside your game folder. See [profile approval](RELEASE-CANDIDATE.md#first-launch-and-profile-approval).

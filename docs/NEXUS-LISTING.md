@@ -1,8 +1,12 @@
 # Sandcastle Script Extender & Mod Manager
 
-**Version 0.11.0 preview for Windows x64**
+**Version 0.12.0 preview for Windows x64**
 
 Manage trusted C# plugins in Sandcastle with F9. The combined download includes SCSE, the in-game manager, the desktop manager, recovery tools and an SDK. The example plugins are included as source only. You start with no active mods.
+
+## Gameplay API preview
+
+Open F9 then F8 for the game phase, pause state and current item type. Plugins can subscribe to changes in those values, the action and drag phases, and the cursor position. These read-only observations are sampled up to ten times per second. The SDK includes an example that logs item changes.
 
 ## Requirements
 
@@ -20,6 +24,6 @@ This edition excludes remote release and catalog requests. BepInEx can download 
 
 ## Preview limits
 
-The 0.10 series reached the title screen with two example plugins. The 0.11 package has automated Windows checks. Its in-game controls, construction physics and world compatibility still need live verification. Test in a disposable world. Unknown builds block activation. This release has no custom building pieces, maps or asset injection.
+The 0.10 series reached the title screen with two example plugins. The 0.11 menu was tested at the title screen. The 0.12 gameplay reader was tested with simulated objects. It still needs live verification, including tool changes, construction physics and world compatibility. Test in a disposable world. Unknown builds block activation. This release has no custom building pieces, maps or asset injection.
 
 Unofficial community project, independent of Bubblebird Studio and Future Friends Games. Original project code and documentation use the MIT license. No game files or loader are included. The bundled .NET apphosts retain their license notices.

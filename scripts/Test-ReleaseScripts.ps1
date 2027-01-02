@@ -70,7 +70,7 @@ try {
 
     $dest=Join-Path $temp 'out'
     & (Join-Path $PSScriptRoot 'New-ReleaseCandidate.ps1') -Preparation $prep -Destination $dest
-    $zip=Join-Path $dest 'Sandcastle-Modding-Ecosystem-v0.11.0-candidate.zip'
+    $zip=Join-Path $dest 'Sandcastle-Modding-Ecosystem-v0.12.0-candidate.zip'
     $expanded=Join-Path $temp 'expanded'
     Expand-Archive -LiteralPath $zip -DestinationPath $expanded
     $package=Join-Path $expanded 'Sandcastle-Modding-Ecosystem'

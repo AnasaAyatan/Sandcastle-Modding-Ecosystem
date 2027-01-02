@@ -68,6 +68,11 @@ internal static partial class RuntimeActivationTests
             session.Frame(TimeSpan.Zero);
             session.Frame(TimeSpan.FromMilliseconds(16));
             Check(log.Count(l=>l.Contains("Extension received first update."))==1);
+            Check(session.WantsGameplay);
+            var snapshot = new GameplaySnapshot("Playing", false, "Shovel", "Idle", "Idle", null);
+            session.ObserveGameplay(snapshot);
+            session.ObserveGameplay(snapshot);
+            Check(log.Count(l => l == Extra + "|log:Information|Active item: Shovel") == 1);
             session.Observe(1,"Beach"); session.Observe(2,"Second");
             Check(log.Count(l=>l.Contains("observed scene:",StringComparison.Ordinal))==4);
             session.Dispose();

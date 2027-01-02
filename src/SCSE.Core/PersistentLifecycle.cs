@@ -7,8 +7,10 @@ public sealed class PersistentLifecycle : IDisposable
 {
     private readonly int owner = Environment.CurrentManagedThreadId;
     private readonly List<(IModPlugin Plugin, Context Context)> attempted = new();
-    private readonly List<Subscription> subscriptions = new();
-    private readonly List<FrameSubscription> frames = new();
+    private readonly List<Subscription<SceneObservation>> subscriptions = new();
+    private readonly List<Subscription<FrameUpdate>> frames = new();
+    private readonly List<Subscription<GameplaySnapshot>> gameplay = new();
+    public bool WantsGameplay => Running && gameplay.Exists(item => item.Handler != null);
     private long frameSequence;
     private readonly Action<string, string, string> log;
     private bool registrationOpen = true, stopping;
@@ -47,9 +49,9 @@ public sealed class PersistentLifecycle : IDisposable
                 plugin.Start();
                 session.Log(id,"start","complete");
             }
-            var orderedFrames = session.frames.OrderBy(s => session.attempted.FindIndex(p => p.Context.ModId == s.Id)).ToArray();
-            session.frames.Clear();
-            session.frames.AddRange(orderedFrames);
+            session.SortByDependency(session.subscriptions);
+            session.SortByDependency(session.frames);
+            session.SortByDependency(session.gameplay);
             session.registrationOpen = false;
             session.Running = true;
             return session;
@@ -69,7 +71,7 @@ public sealed class PersistentLifecycle : IDisposable
         var observation = new SceneObservation(checked(++sequence), handle, name, origin);
         try
         {
-            foreach (var item in subscriptions.OrderBy(s => attempted.FindIndex(p => p.Context.ModId == s.Id)))
+            foreach (var item in subscriptions)
                 if (item.Handler is { } handler) handler(observation);
         }
         catch (Exception error)
@@ -84,26 +86,44 @@ public sealed class PersistentLifecycle : IDisposable
     {
         CheckThread();
         if (!Running || stopping || frames.Count == 0) return;
-        var frame = new FrameUpdate(checked(++frameSequence), elapsed);
+        Dispatch(frames, new FrameUpdate(checked(++frameSequence), elapsed), "frame-error");
+    }
+
+    public void ObserveGameplay(GameplaySnapshot snapshot)
+    {
+        CheckThread();
+        if (!Running || stopping) return;
+        Dispatch(gameplay, snapshot, "gameplay-error");
+    }
+
+    private void SortByDependency<T>(List<Subscription<T>> callbacks)
+    {
+        var ordered = callbacks.OrderBy(s => attempted.FindIndex(p => p.Context.ModId == s.Id)).ToArray();
+        callbacks.Clear();
+        callbacks.AddRange(ordered);
+    }
+
+    private void Dispatch<T>(List<Subscription<T>> callbacks, T value, string phase)
+    {
         // Registration ends before dispatch. Tokens only clear their own callback.
-        foreach (var subscription in frames)
+        foreach (var subscription in callbacks)
         {
-            try { subscription.Handler?.Invoke(frame); }
+            try { subscription.Handler?.Invoke(value); }
             catch (Exception error)
             {
-                Log(subscription.Id, "frame-error", error.GetType().Name);
+                Log(subscription.Id, phase, error.GetType().Name);
                 Dispose();
                 throw;
             }
         }
     }
 
-    private sealed class FrameSubscription : IDisposable
+    private sealed class Subscription<T> : IDisposable
     {
         private readonly PersistentLifecycle owner;
         public string Id { get; }
-        public Action<FrameUpdate>? Handler { get; private set; }
-        public FrameSubscription(PersistentLifecycle owner, string id, Action<FrameUpdate> handler)
+        public Action<T>? Handler { get; private set; }
+        public Subscription(PersistentLifecycle owner, string id, Action<T> handler)
         { this.owner = owner; Id = id; Handler = handler; }
         public void Dispose() { owner.CheckThread(); Handler = null; }
     }
@@ -123,32 +143,16 @@ public sealed class PersistentLifecycle : IDisposable
             catch (Exception error) { Log(context.ModId,"stop-error",error.GetType().Name); }
             finally { context.Closed = true; }
         }
-        foreach (var subscription in subscriptions) subscription.Handler = null;
+        foreach (var subscription in subscriptions) subscription.Dispose();
         subscriptions.Clear();
         foreach (var frame in frames) frame.Dispose();
         frames.Clear();
+        foreach (var subscription in gameplay) subscription.Dispose();
+        gameplay.Clear();
         attempted.Clear();
     }
 
-    private IDisposable Subscribe(string id, Action<SceneObservation> handler)
-    {
-        CheckThread();
-        if (!registrationOpen || handler is null || subscriptions.Count >= 256 || subscriptions.Count(s => s.Id == id) >= 8)
-            throw new InvalidOperationException("Registration closed or subscription limit reached.");
-        var subscription = new Subscription(this,id,handler);
-        subscriptions.Add(subscription);
-        return subscription;
-    }
-    private sealed class Subscription : IDisposable
-    {
-        private readonly PersistentLifecycle owner;
-        public string Id { get; }
-        public Action<SceneObservation>? Handler { get; set; }
-        public Subscription(PersistentLifecycle owner,string id,Action<SceneObservation> handler)
-        { this.owner=owner; Id=id; Handler=handler; }
-        public void Dispose() { owner.CheckThread(); Handler=null; }
-    }
-    private sealed class Context : IModConfigurationContext, IModSceneContext, IModFrameContext
+    private sealed class Context : IModConfigurationContext, IModSceneContext, IModFrameContext, IModGameplayContext
     {
         private readonly PersistentLifecycle owner;
         private readonly IReadOnlyDictionary<string,string> settings;
@@ -162,19 +166,23 @@ public sealed class PersistentLifecycle : IDisposable
             settings=values?.ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal) ?? new Dictionary<string,string>();
         }
         public bool TryGetSetting(string key,out string? value) => settings.TryGetValue(key,out value);
-        public IDisposable SubscribeSceneObserved(Action<SceneObservation> handler)
-        {
-            if (Closed) throw new InvalidOperationException("Context closed.");
-            return owner.Subscribe(ModId,handler);
-        }
-        public IDisposable SubscribeFrame(Action<FrameUpdate> handler)
+        public IDisposable SubscribeSceneObserved(Action<SceneObservation> handler) =>
+            Register(owner.subscriptions, handler);
+
+        public IDisposable SubscribeFrame(Action<FrameUpdate> handler) =>
+            Register(owner.frames, handler);
+
+        public IDisposable SubscribeGameplay(Action<GameplaySnapshot> handler) =>
+            Register(owner.gameplay, handler);
+
+        private IDisposable Register<T>(List<Subscription<T>> callbacks, Action<T> handler)
         {
             owner.CheckThread();
             if (Closed || !owner.registrationOpen || handler is null ||
-                owner.frames.Count >= 256 || owner.frames.Count(s => s.Id == ModId) >= 8)
-                throw new InvalidOperationException("Frame registration closed or subscription limit reached.");
-            var token = new FrameSubscription(owner, ModId, handler);
-            owner.frames.Add(token);
+                callbacks.Count >= 256 || callbacks.Count(s => s.Id == ModId) >= 8)
+                throw new InvalidOperationException("Registration closed or subscription limit reached.");
+            var token = new Subscription<T>(owner, ModId, handler);
+            callbacks.Add(token);
             return token;
         }
         public void Log(ModLogLevel level,string message)

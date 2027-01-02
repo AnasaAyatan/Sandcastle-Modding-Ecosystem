@@ -29,9 +29,19 @@ public sealed class ExtensionPlugin : IModPlugin
     private IModContext? context;
     private IDisposable? sceneSubscription;
     private IDisposable? frameSubscription;
+    private IDisposable? gameplaySubscription;
+    private string? previousItem;
     public void Initialize(IModContext value)
     {
         context = value;
+        if (value is IModGameplayContext gameplay)
+            gameplaySubscription = gameplay.SubscribeGameplay(snapshot =>
+            {
+                string item = snapshot.ActiveItemType ?? "none";
+                if (item == previousItem) return;
+                previousItem = item;
+                value.Log(ModLogLevel.Information, "Active item: " + item);
+            });
         if (value is IModFrameContext frames)
             frameSubscription = frames.SubscribeFrame(frame =>
             {
@@ -44,6 +54,7 @@ public sealed class ExtensionPlugin : IModPlugin
     public void Stop()
     {
         sceneSubscription?.Dispose();
+        gameplaySubscription?.Dispose();
         frameSubscription?.Dispose();
         context?.Log(ModLogLevel.Information, "Managed extension stopped.");
     }
