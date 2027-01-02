@@ -14,8 +14,17 @@ internal sealed class NativeManagerDialogs : IManagerDialogs
 {
     public string? PickFolder(IWin32Window owner, string description, string? initial)
     {
-        using var dialog = new FolderBrowserDialog { Description = description, ShowNewFolderButton = false };
-        if (initial is not null && Directory.Exists(initial)) dialog.SelectedPath = initial;
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = description,
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false
+        };
+        string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if (!string.IsNullOrWhiteSpace(initial) && Directory.Exists(initial))
+            dialog.SelectedPath = initial;
+        else if (Directory.Exists(documents))
+            dialog.SelectedPath = documents;
         return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.SelectedPath : null;
     }
 

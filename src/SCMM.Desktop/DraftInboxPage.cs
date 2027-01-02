@@ -13,7 +13,7 @@ internal sealed partial class ManagerWindow
     private void BuildDraftInboxPage()
     {
         var t = Page("In-game drafts");
-        AddRow(t, Caption("Publish the opened offline vault to the in-game preview. Review staged proposals here after closing Sandcastle."));
+        AddRow(t, Caption("Approve trusted mods for the next compatible launch, or review in-game proposals. Close Sandcastle first."));
         AddRow(t, Actions(ButtonFor("Publish game view", PublishGameView), ButtonFor("Refresh inbox", RefreshDraftInbox)));
         AddRow(t, Caption("Select a draft ID (proposals are retained; review may reject an outdated revision)."));
         AddRow(t, draftPicker);
@@ -60,7 +60,7 @@ internal sealed partial class ManagerWindow
     {
         reviewedDraft = null;
         if (applyDraftButton is not null) applyDraftButton.Enabled = false;
-        draftResult.Text = "Select and review a proposal. No runtime mods will be activated.";
+        draftResult.Text = "Review a proposal or explicitly approve the active profile. Nothing is activated by opening this tab.";
     }
 
     private void PublishGameView()
@@ -70,7 +70,7 @@ internal sealed partial class ManagerWindow
         if (path is null || target.Length == 0) { Problem("Open a vault and enter a target build first."); return; }
         ClearDraftReview();
         Run("Publishing offline game view", () => inbox.Publish(path, target),
-            result => draftResult.Text = "View published. Open or refresh the in-game preview during an approved trial." +
+            result => draftResult.Text = "View published. Open F9 in a compatible game and refresh the library." +
                 Environment.NewLine + result);
     }
 

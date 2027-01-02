@@ -74,7 +74,8 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
 #if SCSE_RELEASE_RUNTIME
         if (control == UiPreviewControl.Launch)
         {
-            launch?.Cancel();
+            if (nav.Page != UiPreviewPage.Launch)
+                launch?.Cancel();
             nav.SelectPage(UiPreviewPage.Launch);
             UiPreviewLog.Sink?.LogInfo("scmm.ui-preview.page: NextLaunch");
             return;
@@ -420,7 +421,8 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
                     return;
                 }
 #endif
-                GUI.Label(new Rect(x + 20, y + 124, w - 40, 25), viewStatus);
+                if (!nav.CompatibilityPage)
+                    GUI.Label(new Rect(x + 20, y + 124, w - 40, 25), viewStatus);
                 int count = UiPreviewRenderer.DrawContent(nav, view, editor, x, y, w);
                 if (count > 6)
                 {
@@ -439,7 +441,7 @@ public sealed class UiPreviewBehaviour : MonoBehaviour
                 }
                 string status = draftStatus.Length > 78 ? draftStatus.Substring(0,75) + "..." : draftStatus;
                 GUI.Label(new Rect(x + 20, y + h - 38, 575, 24),
-                    status.Length == 0 ? "Drafts are offline proposals, not loaded mods." : status);
+                    status.Length == 0 ? "Drafts require desktop review; they do not load mods." : status);
             }
             finally
             {
@@ -504,7 +506,7 @@ internal static class UiPreviewRenderer
         if (nav.Page == UiPreviewPage.Compatibility)
         {
             var lines = new[] {
-                "Steam build: 27471280 (observed match)",
+                "Steam build: 27471280 (reviewed fingerprint match)",
                 "Reviewed loader: BepInEx " + DiagnosticContract.ObservedLoaderBuild,
                 "SCSE / SCMM: " + SdkInfo.ProductVersion + "   |   SDK API: " + SdkInfo.ApiVersion,
                 view is null ? "Published offline plan: unavailable" : (view.PlanValid ? "Published offline plan: valid (pending edits not included)" : "Published offline plan: blocked"),
@@ -512,10 +514,10 @@ internal static class UiPreviewRenderer
                 RuntimeBridge.Status,
                 RuntimeBridge.GameplayStatus
 #else
-                "Runtime hooks and mod installation: disabled"
+                "Runtime activation and mod installation: disabled"
 #endif
             };
-            for (int i = 0; i < lines.Length; i++) GUI.Label(new Rect(x + 20, y + 136 + i * 21, w - 40, 21), lines[i]);
+            for (int i = 0; i < lines.Length; i++) GUI.Label(new Rect(x + 20, y + 124 + i * 23, w - 40, 21), lines[i]);
             if (view is not null)
             {
                 var items = view.PlanValid ? view.LoadOrder : view.Errors;

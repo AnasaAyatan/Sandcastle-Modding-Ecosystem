@@ -29,7 +29,7 @@ Back up your saves and close the game. Start with an empty profile at the title 
 ### Run your first mod
 
 1. Launch through Steam and press **F9**. An empty library or disabled runtime is expected before you approve a profile. The bundled examples are source code.
-2. Close Sandcastle. Open `manager\SCMM.Desktop.exe`, check the installation, create a local mod library and import a trusted SCSE mod ZIP. Select a profile and check its dependencies.
+2. Close Sandcastle. Open `manager\SCMM.Desktop.exe`, check the installation, open or create a local mod vault and import a trusted SCSE mod ZIP. Select a profile and check its dependencies. For detailed desktop controls, see the [manager guide](docs/DESKTOP.md).
 3. In **In-game drafts**, choose **Approve runtime profile**. Review the selected DLLs and restart the game. Press **F9** to check for **Running**.
 
 Only approve plugins you trust. They run with your Windows permissions. Next launch only changes plugins from the approved set. Library and Profiles changes are proposals for desktop review. Reapprove after importing or updating packages.

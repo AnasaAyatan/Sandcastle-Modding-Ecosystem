@@ -18,6 +18,7 @@ internal sealed partial class ManagerWindow : Form
     private readonly TextBox build = Field();
     private readonly TextBox probeResult = Output();
     private readonly TextBox vaultPath = Field(readOnly: true);
+    private readonly TextBox vaultInput = Field();
     private readonly TextBox digest = Field();
     private readonly TextBox planResult = Output();
     private readonly Label inventoryLabel = Caption("No vault open.");
@@ -80,6 +81,18 @@ internal sealed partial class ManagerWindow : Form
 #if !SCMM_NEXUS
         openRelease = ButtonFor("View release on GitHub", OpenRelease);
 #endif
+        grid.EnableHeadersVisualStyles = false;
+        grid.ColumnHeadersDefaultCellStyle.BackColor = Slate;
+        grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+        grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Slate;
+        grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(26, 102, 103);
+        grid.DefaultCellStyle.SelectionForeColor = Color.White;
+        grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(244, 247, 246);
+        grid.RowTemplate.Height = 28;
+        grid.AccessibleName = "Installed mod packages";
+        status.AccessibleName = "Operation status";
+        status.AutoEllipsis = true;
+
         BuildCompatibilityPage();
         BuildPackagesPage();
         BuildRecoveryPage();
@@ -105,7 +118,7 @@ internal sealed partial class ManagerWindow : Form
     private static TextBox Output() =>
         new() { Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = true, BackColor = Color.White, Margin = new Padding(3, 5, 3, 5) };
     private static Label Caption(string text) =>
-        new() { Text = text, AutoSize = true, ForeColor = Slate, Margin = new Padding(3, 6, 3, 6) };
+        new() { Text = text, AutoSize = true, MaximumSize = new Size(720, 0), ForeColor = Slate, Margin = new Padding(3, 6, 3, 6) };
     private static Button ButtonFor(string text, Action click)
     {
         var b = new Button { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(10, 5, 10, 5), Margin = new Padding(3, 3, 6, 3), BackColor = Color.White, ForeColor = Ink, UseVisualStyleBackColor = false };
@@ -136,6 +149,7 @@ internal sealed partial class ManagerWindow : Form
     }
     private static void PathRow(TableLayoutPanel table, string label, TextBox field, Button? browse = null)
     {
+        field.AccessibleName = label;
         AddRow(table, Caption(label));
         var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = browse is null ? 1 : 2, RowCount = 1, AutoSize = true };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -210,8 +224,11 @@ internal sealed partial class ManagerWindow : Form
     private void BuildPackagesPage()
     {
         var t = Page("Mod library");
-        PathRow(t, "Active offline vault", vaultPath);
-        AddRow(t, Actions(ButtonFor("New vault…", NewVault), ButtonFor("Open vault…", OpenVault), ButtonFor("Refresh", () => UpdateVault(null))));
+        PathRow(t, "Active offline vault (read-only)", vaultPath);
+        PathRow(t, "Existing vault folder — paste its full path or browse", vaultInput,
+            ButtonFor("Open vault…", OpenVault));
+        AddRow(t, Actions(ButtonFor("Open typed path", OpenTypedVault), ButtonFor("New vault…", NewVault),
+            ButtonFor("Refresh", () => UpdateVault(null))));
         PathRow(t, "Target Steam build ID (planning only; set automatically by a matching probe)", build);
         PathRow(t, "Expected SHA-256 for the ZIP you intend to import", digest);
         AddRow(t, Actions(ButtonFor("Import ZIP…", Import), ButtonFor("Enable", () => ChangeSelected(true)), ButtonFor("Disable", () => ChangeSelected(false)), ButtonFor("Remove", RemoveSelected)));
@@ -254,6 +271,7 @@ internal sealed partial class ManagerWindow : Form
         AddRow(t, versionFrom);
         AddRow(t, Caption("Installed replacement version"));
         AddRow(t, versionTo);
+        versionFrom.SelectedIndexChanged += (_, _) => FilterReplacementVersions();
         AddRow(t, Actions(ButtonFor("Switch version", SwitchVersion)));
         AddRow(t, Caption("Switching a version never downloads or executes files. Other profiles keep their pinned package versions."));
     }
@@ -263,18 +281,27 @@ internal sealed partial class ManagerWindow : Form
         public override string ToString() => $"{Package.Id} {Package.Version} — {Package.Hash[..12]}";
     }
 
+    private VaultPackage[] replacementCandidates = Array.Empty<VaultPackage>();
+
+    private void FilterReplacementVersions()
+    {
+        versionTo.Items.Clear();
+        if (versionFrom.SelectedItem is not VersionChoice source) return;
+        foreach (var package in replacementCandidates.Where(p => p.Id == source.Package.Id))
+            versionTo.Items.Add(new VersionChoice(package));
+    }
+
     private void DisplayProfiles(VaultInventory inventory)
     {
         profilesStatus.Text = $"Active profile: {inventory.ActiveProfile}   |   Revision {inventory.Revision}   |   {inventory.Profiles.Count} profiles";
         profilePicker.Items.Clear();
         foreach (var profile in inventory.Profiles) profilePicker.Items.Add(profile.Name);
         profilePicker.SelectedItem = inventory.ActiveProfile;
-        versionFrom.Items.Clear(); versionTo.Items.Clear();
-        foreach (var package in inventory.Packages)
-        {
-            if (package.Enabled) versionFrom.Items.Add(new VersionChoice(package));
-            else versionTo.Items.Add(new VersionChoice(package));
-        }
+        versionFrom.Items.Clear();
+        replacementCandidates = inventory.Packages.Where(p => !p.Enabled).ToArray();
+        versionTo.Items.Clear();
+        foreach (var package in inventory.Packages.Where(p => p.Enabled))
+            versionFrom.Items.Add(new VersionChoice(package));
     }
 
     private void CreateProfile(bool clone)
@@ -344,8 +371,14 @@ internal sealed partial class ManagerWindow : Form
 
     private void DisplaySettingsPackages(VaultInventory inventory)
     {
+        string? previousHash = (settingsPackage.SelectedItem as VersionChoice)?.Package.Hash;
         settingsPackage.Items.Clear();
-        foreach (var package in inventory.Packages) settingsPackage.Items.Add(new VersionChoice(package));
+        foreach (var package in inventory.Packages)
+        {
+            var choice = new VersionChoice(package);
+            settingsPackage.Items.Add(choice);
+            if (package.Hash == previousHash) settingsPackage.SelectedItem = choice;
+        }
         ClearLoadedSettings();
     }
 
@@ -622,21 +655,41 @@ internal sealed partial class ManagerWindow : Form
     }
     private void OpenVault()
     {
-        var path = PickFolder("Choose an existing SCMM offline vault");
-        if (path is not null) OpenVaultAt(path, false);
+        var path = dialogs.PickFolder(this, "Choose an existing SCMM offline vault", vaultInput.Text);
+        if (path is not null)
+        {
+            vaultInput.Text = path;
+            OpenTypedVault();
+        }
+    }
+    private void OpenTypedVault()
+    {
+        string path = vaultInput.Text.Trim().Trim('"');
+        if (path.Length == 0 || !Path.IsPathFullyQualified(path))
+        {
+            Problem("Paste the full path of an existing vault outside Steam, then choose Open typed path.");
+            return;
+        }
+        OpenVaultAt(path, false);
     }
     private void OpenVaultAt(string path, bool create)
     {
         var target = build.Text.Trim();
         Run(create ? "Creating vault" : "Opening vault", () =>
         {
-            var vault = create ? PackageVault.Initialize(path) : PackageVault.Open(path);
-            return vault.Snapshot(target);
-        }, view =>
+            string fullPath = Path.GetFullPath(path);
+            var vault = create ? PackageVault.Initialize(fullPath) : PackageVault.Open(fullPath);
+            return (Path: fullPath, Snapshot: vault.Snapshot(target));
+        }, outcome =>
         {
-            openedVault = path;
-            vaultPath.Text = path;
-            DisplayVault(view);
+            if (!string.Equals(openedVault, outcome.Path, StringComparison.OrdinalIgnoreCase))
+            {
+                grid.ClearSelection();
+                settingsPackage.SelectedIndex = -1;
+            }
+            openedVault = outcome.Path;
+            vaultPath.Text = vaultInput.Text = outcome.Path;
+            DisplayVault(outcome.Snapshot);
         });
     }
 
@@ -646,6 +699,8 @@ internal sealed partial class ManagerWindow : Form
         displayedRevision = view.Inventory.Revision;
         DisplayProfiles(view.Inventory);
         DisplaySettingsPackages(view.Inventory);
+        string? selectedHash = grid.SelectedRows.Count == 1 &&
+            grid.SelectedRows[0].Tag is VaultPackage selected ? selected.Hash : null;
         grid.Rows.Clear();
         foreach (var package in view.Inventory.Packages)
         {
@@ -653,6 +708,12 @@ internal sealed partial class ManagerWindow : Form
             grid.Rows[index].Tag = package;
         }
         grid.ClearSelection();
+        if (selectedHash is not null)
+        {
+            var match = grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r =>
+                r.Tag is VaultPackage p && p.Hash == selectedHash);
+            if (match is not null) match.Selected = true;
+        }
         inventoryLabel.Text = $"Profile {view.Inventory.ActiveProfile}  |  Revision {view.Inventory.Revision}  |  {view.Inventory.Packages.Count} packages  |  {view.Inventory.Packages.Count(p => p.Enabled)} selected offline";
         var p = view.Plan;
         planResult.Text = p is null ? "Enter a target build ID to check the offline selection." :
@@ -677,6 +738,7 @@ internal sealed partial class ManagerWindow : Form
         }, DisplayVault, () =>
         {
             displayedRevision = null;
+            ClearDraftReview();
             grid.Rows.Clear();
             profilePicker.Items.Clear(); versionFrom.Items.Clear(); versionTo.Items.Clear();
             settingsPackage.Items.Clear(); ClearLoadedSettings();

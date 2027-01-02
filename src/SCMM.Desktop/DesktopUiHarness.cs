@@ -86,9 +86,9 @@ internal static class DesktopUiHarness
 internal sealed partial class ManagerWindow
 {
 #if SCMM_NEXUS
-    internal const int ExpectedUiChecks = 63;
-#else
     internal const int ExpectedUiChecks = 66;
+#else
+    internal const int ExpectedUiChecks = 69;
 #endif
     private const string TestSettings = """
         {"schemaVersion":1,"settings":[
@@ -279,6 +279,17 @@ internal sealed partial class ManagerWindow
         Check("rollback button restores removed package", Completed() && OneMod(false));
         script.Folders.Enqueue(vault); await ClickButton(1, "Open vault…");
         Check("open vault button refreshes same persisted inventory", Completed() && OneMod(false) && vaultPath.Text == vault);
+        vaultInput.Text = "relative-vault";
+        await ClickButton(1, "Open typed path");
+        Check("relative vault path rejected without changing active vault",
+            vaultPath.Text == vault && status.Text.Contains("full path", StringComparison.Ordinal));
+        vaultInput.Text = "\"" + vault + "\"";
+        await ClickButton(1, "Open typed path");
+        Check("typed quoted vault path opens verified existing inventory", Completed() && OneMod(false) && vaultPath.Text == vault);
+        SelectOnly();
+        await ClickButton(1, "Refresh");
+        Check("refresh preserves the selected package by digest", Completed() &&
+            grid.SelectedRows.Count == 1 && grid.SelectedRows[0].Tag is VaultPackage retained && retained.Hash == hash);
         PackageVault.Open(vault).SetEnabled(hash, true, TestBuild);
         await ClickButton(1, "Refresh");
         Check("refresh button observes external offline revision", Completed() && OneMod(true));

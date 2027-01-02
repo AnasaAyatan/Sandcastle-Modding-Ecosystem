@@ -45,7 +45,7 @@ public sealed class UiPreviewState
     }
     public void SelectPage(UiPreviewPage page)
     {
-        if (!Visible) return;
+        if (!Visible || Page == page) return;
         Page = page;
         ResetPage();
     }

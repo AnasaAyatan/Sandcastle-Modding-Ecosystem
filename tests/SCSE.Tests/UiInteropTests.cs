@@ -76,6 +76,18 @@ internal static class UiInteropTests
             state.SelectPage(UiPreviewPage.Profiles);
             Check(state.Offset == 0 && state.Page == UiPreviewPage.Profiles);
         });
+        test("reselecting a tab preserves row and page selection", () =>
+        {
+            var state = new UiPreviewState();
+            state.Open();
+            state.SelectPage(UiPreviewPage.Profiles);
+            state.MovePage(1, 12, 6);
+            state.FocusRow(2, 12);
+            state.SelectPage(UiPreviewPage.Profiles);
+            Check(state.Offset == 6 && state.FocusIndex == 8);
+            state.SelectPage(UiPreviewPage.Library);
+            Check(state.Offset == 0 && state.FocusIndex == 0);
+        });
         test("UI navigation hit targets match scaled render bounds", () =>
         {
             foreach (var screen in new[] { (640,360), (3840,2160), (960, 540), (1920, 1080), (2560, 1080), (1280, 720) })

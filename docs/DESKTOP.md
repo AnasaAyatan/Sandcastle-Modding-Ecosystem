@@ -1,4 +1,4 @@
-# SCMM desktop manager for Windows — v0.11.0 preview
+# SCMM desktop manager for Windows — v0.12.0
 
 SCMM.Desktop is an original WinForms application targeting .NET 10 on Windows.
 It calls the same offline package, compatibility and recovery services as the
@@ -18,14 +18,14 @@ dotnet run --project src/SCMM.Desktop/SCMM.Desktop.csproj -c Release --no-build
 
 Self-test constructs the window without displaying it and checks the eight
 tabs, bundled baseline and initial empty state. It does not test appearance,
-interactive events or screen scaling. Phase 6.1 additionally supplies a
+interactive events or screen scaling. The repository also supplies a
 scripted WinForms event suite. Run:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-Desktop.ps1
 ```
 
-This starts the actual window and drives 66 checks in the WinForms message
+This starts the actual window and drives 69 checks (66 in the offline distribution) in the WinForms message
 loop with programmatic button clicks, using scripted answers in place of native
 dialogs and real backend services. It creates only a fresh GUID-named
 temporary workspace with a fictional Steam installation, an original fixture
@@ -51,7 +51,7 @@ clears it. A manually entered ID is for hypothetical offline planning only.
 
 ## Mod library
 
-Open an existing SCMM vault or create a dedicated new child directory in a
+Paste the full path of an existing SCMM vault and choose **Open typed path**, or browse using **Open vault…**. The read-only active vault field identifies the actual open vault. Create a dedicated new child directory in a
 selected parent outside Steam and known game saves. The path guard also refuses nested SCMM workspaces. It is not discovery of arbitrary relocated saves. To rehearse with an original fixture, run
 `scripts/Exercise-OfflineVault.ps1` as documented in the [development guide](DEVELOPMENT.md). The script
 creates a new local demo archive and vault. The ZIP is a non-executable fixture.
@@ -79,7 +79,7 @@ Only the active profile is edited by Enable, Disable and Disable all.
 An inactive non-default profile can be deleted after confirmation. A package
 pinned by any profile cannot be removed from the vault.
 
-Import another version of the same mod into the library with its trusted digest.
+Import another version of the same mod into the library with its trusted digest. The replacement list shows only versions of the selected source mod.
 In Profiles & versions choose the enabled source and installed disabled
 replacement, then Switch version. The complete dependency plan must remain
 valid before a single state commit is made. Other profiles retain their

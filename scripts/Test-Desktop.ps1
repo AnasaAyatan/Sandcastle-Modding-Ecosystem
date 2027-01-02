@@ -8,7 +8,7 @@ $testRoot = Join-Path ([IO.Path]::GetTempPath()) "scmm-ui-test-$id"
 $reportPath = Join-Path $testRoot 'report.json'
 Push-Location $root
 try {
-    $expected = if ($Channel -eq 'Nexus') { 63 } else { 66 }
+    $expected = if ($Channel -eq 'Nexus') { 66 } else { 69 }
     if (!$SkipBuild -and !$PackageRoot) {
         & dotnet build src/SCMM.Desktop/SCMM.Desktop.csproj -c Release
         if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed.' }
