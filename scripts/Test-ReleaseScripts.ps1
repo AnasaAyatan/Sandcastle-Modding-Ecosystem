@@ -84,4 +84,23 @@ try {
         if (!(Test-Path -LiteralPath (Join-Path $package $name) -PathType Leaf)) { throw "ZIP layout missing: $name" }
     }
     Write-Host '[PASS] synthetic release ZIP contains expected layout and matching hashes'
+
+    # Exercise the packaged entry point from a different directory. Omitting
+    # the recovery session stops even a valid package before any CLI operation.
+    $installer=Join-Path $package 'Install.ps1'
+    $standalone=Join-Path $temp 'Install.ps1'
+    Copy-Item -LiteralPath $installer -Destination $standalone
+    $pasted=[scriptblock]::Create((Get-Content -LiteralPath $installer -Raw))
+    function Assert-ScmmInstallerMessage($EntryPoint,[string]$Expected) {
+        try { & $EntryPoint -Action Recover }
+        catch {
+            if (!$_.Exception.Message.StartsWith($Expected)) { throw }
+            return
+        }
+        throw "Expected the installer to stop with '$Expected'."
+    }
+    Assert-ScmmInstallerMessage $pasted 'Run Install.ps1 as a file'
+    Assert-ScmmInstallerMessage $standalone 'Missing cli\SCMM.Cli.dll'
+    Assert-ScmmInstallerMessage $installer 'Provide the exact session path'
+    Write-Host '[PASS] pasted installer, detached installer and full release from another folder'
 } finally { Remove-Item -LiteralPath $temp -Recurse -Force }

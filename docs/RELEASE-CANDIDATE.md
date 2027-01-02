@@ -23,12 +23,14 @@ Install 0.11 in a fresh folder. The adapter changed. Reopen your vault, check th
 
 ## Install
 
-Open Windows PowerShell in the folder containing `Install.ps1`. Paste the full path to the loader ZIP when prompted, without surrounding quotes.
+For a manual install, open PowerShell in the extracted folder containing `Install.ps1` and the `cli`, `adapter` and `compatibility` folders. Paste the two commands below. When prompted, enter the full path to the loader ZIP without surrounding quotes.
 
 ```powershell
 $loader = Read-Host 'Full path to the BepInEx IL2CPP win-x64 build 794 ZIP'
 powershell.exe -NoProfile -File .\Install.ps1 -LoaderZip "$loader"
 ```
+
+If PowerShell reports an empty `Path` at `Join-Path`, the installer may have been pasted into the console. Running the file with `-File` gives PowerShell the script directory it needs to find the CLI. If Vortex already manages Sandcastle, skip the installer. For a restart test, follow the [three-launch instructions](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/blob/main/docs/IN-GAME-UI.md#check-persistence-separately).
 
 The default game folder is `C:\Program Files (x86)\Steam\steamapps\common\Sandcastle`. For a custom Steam library, add `-GameDirectory "D:\SteamLibrary\steamapps\common\Sandcastle" -WorkParent "D:\SCMM"` to the installer command, substituting your paths. Choose an existing work folder on the game drive outside the game and save directories.
 

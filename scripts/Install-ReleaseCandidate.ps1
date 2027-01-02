@@ -9,7 +9,13 @@ param(
     [string]$SaveDirectory="$env:USERPROFILE\AppData\LocalLow\BubblebirdStudio\Sandcastle"
 )
 $ErrorActionPreference='Stop'
+if ([string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+    throw 'Run Install.ps1 as a file from the extracted release. For a Vortex deployment, skip this installer and use Vortex.'
+}
 $cli=Join-Path $PSScriptRoot 'cli\SCMM.Cli.dll'
+if (!(Test-Path -LiteralPath $cli -PathType Leaf)) {
+    throw 'Missing cli\SCMM.Cli.dll beside the installer. Extract the full release ZIP and run its Install.ps1 file.'
+}
 $catalog=Join-Path $PSScriptRoot 'compatibility\builds.json'
 function SCMM {
     & dotnet "$cli" @args
