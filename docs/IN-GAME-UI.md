@@ -1,6 +1,12 @@
 # In-game SCMM development history
 
-> Use the [0.11 controls](RELEASE-CANDIDATE.md#next-launch) for current builds. These notes cover past test builds. In the [public preview](../README.md), F9 toggles the manager and F2 stops the running session while the panel is visible.
+> Use the [current controls](RELEASE-CANDIDATE.md#next-launch) for current builds. These notes cover past test builds. In the [public preview](../README.md), F9 toggles the manager and F2 stops the running session while the panel is visible.
+
+## 0.12 gameplay preview
+
+Start at the title screen on Steam build 27471280 with BepInEx 794. F9 then F8 displays the sampled phase, pause flag and held item type even with an empty profile. A successful first sample writes **scse.gameplay.ready**. If a public game binding has changed, **scse.gameplay.unavailable** records the exception category and the reader stops for that launch.
+
+For a separate gameplay check, back up your saves and use a new disposable beach. Pick up a tool, put it down, then pause and resume. Check how the displayed item and pause flag change. With the newly compiled managed sample approved, the extension also logs item changes. The automatic Windows tests use simulated objects. Confirm these readings on the target installation before relying on them.
 
 ## 0.11 preview navigation
 

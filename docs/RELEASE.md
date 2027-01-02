@@ -1,6 +1,8 @@
 # Release history and packaging
 
-[0.11.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.11.0-preview) adds next-launch selection and settings, save comparisons with that selection and a frame callback. See [release notes](NOTES-0.11.0.md) and the [upgrade guide](RELEASE-CANDIDATE.md#upgrading-from-010x).
+[0.12.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.12.0-preview) adds gameplay observations for trusted plugins and a live phase and item display on F8. See the [release notes](NOTES-0.12.0.md) and [sample plugin](SDK.md#gameplay-observations-in-012).
+
+[0.11.0 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.11.0-preview) adds next-launch selection and settings, save comparisons with that selection and a frame callback. See [release notes](NOTES-0.11.0.md) and the [upgrade guide](RELEASE-CANDIDATE.md#upgrading-from-010x-or-011x).
 
 [0.10.1 preview](https://github.com/AnasaAyatan/Sandcastle-Modding-Ecosystem/releases/tag/v0.10.1-preview) adds on-demand online release checks in the desktop manager and CLI. The in-game adapter, SDK and Vortex extension remain byte-identical to 0.10.0. The package keeps the original executable hosts and license notices, rebuilds the SCMM DLLs and omits debug symbols. See [update behavior](COMPATIBILITY.md) and the [Windows packaging workflow](../.github/workflows/online-preview.yml).
 
@@ -12,7 +14,7 @@
 
 ## Maintainer notes
 
-Build 0.11 using [the Windows workflow](../.github/workflows/manager-preview.yml). The GitHub folder contains the combined ZIP, checksums and the optional Vortex extension. The Nexus folder is a separate review artifact. Its desktop and CLI services omit remote requests. Review all listing rules before submitting that edition. Never submit the GitHub ZIP in its place.
+Build 0.12 using [the Windows workflow](../.github/workflows/manager-preview.yml). The GitHub folder contains the combined ZIP, checksums and the optional Vortex extension. The Nexus folder is a separate review artifact. Its desktop and CLI services omit remote requests. Review all listing rules before submitting that edition. Never submit the GitHub ZIP in its place.
 
 The original 0.10.0 Windows packaging script `scripts/Prepare-PublicPreview.ps1` stages a new directory from reviewed input archives. It adds the license and .NET apphost notices, checks that the executable payloads match and records new archive checksums. It performs no installation or publication. Keep the published ZIPs intact. A regenerated archive may have a different hash.
 

@@ -20,7 +20,7 @@ Type PLAY only after deployment finishes. At the title screen press **F9, F7, F8
 
 **NavigationPassed** checks live UI events for that process, start time, build and assembly set. It cannot verify visual layout, gameplay or save compatibility. A missing approval can produce **RuntimeBlockedOrFailed** while navigation works. **StopObserved** can occur on exit. **SelectionSaved** means a save was logged, and a separate restart is necessary to confirm persistence. If the log is missing, the outcome is inconclusive. Review unexpected changes privately before another launch.
 
-## Reproduce the 0.11 preview on Windows
+## Reproduce the 0.12 preview on Windows
 
 From a clean checkout, use Windows x64, PowerShell 7, .NET SDK 10.0.404, Python 3.12 and Node 22. Start in the repository root.
 
@@ -34,7 +34,7 @@ The script downloads the pinned loader, previous combined package and optional V
 
 The default build uses minimal, compile-only declarations for previously exercised Unity members. A metadata comparison rejects new Unity calls. Those declarations and the BepInEx files stay out of the ZIP. Pass *-InteropRoot* with a private matching BepInEx interop directory for a local build against real generated references. Never commit or redistribute that directory. Neither approach proves that Unity will dispatch a callback or accept input. Test F9, F1, restart persistence and F2 on the target game before claiming live support.
 
-The Windows job checks the extracted CLI and desktop tools, Vortex mappings, save snapshots and recovery using temporary files. The regular test workflow also runs dependency, lifecycle, UI navigation, settings, compatibility and WinForms tests. Keep both checks green before promotion. Only the versioned release commit on main can publish the GitHub files for 0.11.
+The Windows job checks the extracted CLI and desktop tools, Vortex mappings, save snapshots and recovery using temporary files. The regular test workflow also runs dependency, lifecycle, UI navigation, settings, compatibility and WinForms tests. Keep both checks green before promotion. Only the versioned release commit on main can publish the GitHub files for 0.12.
 
 
 Use this guide when developing SCSE or SCMM. To play with the packaged preview, use the [installation guide](RELEASE-CANDIDATE.md).
